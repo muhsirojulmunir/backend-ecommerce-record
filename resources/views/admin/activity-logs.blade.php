@@ -921,7 +921,7 @@
         {{-- Pertahankan tab aktif saat filter diterapkan --}}
         <input type="hidden" name="tab" value="{{ $currentTab }}">
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-3 items-end">
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-7 gap-3 items-end">
 
             <div class="xl:col-span-2">
                 <label class="block text-[10px] font-black text-gray-500 uppercase mb-1.5">Cari</label>
@@ -949,6 +949,25 @@
                     <option value="">Semua Aksi</option>
                     @foreach($eventMeta as $key => [$evLabel])
                         <option value="{{ $key }}" @selected($filters['event'] === $key)>{{ $evLabel }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-[10px] font-black text-gray-500 uppercase mb-1.5">Sumber</label>
+                <select name="source" class="w-full border border-gray-200 rounded-xl py-2 px-3 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500">
+                    <option value="">Semua Sumber</option>
+                    @foreach([
+                        'instagram' => 'Instagram',
+                        'facebook'  => 'Facebook',
+                        'meta_ads'  => 'Meta Ads (IG/FB)',
+                        'google'    => 'Google (Search/Ads)',
+                        'tiktok'    => 'TikTok',
+                        'whatsapp'  => 'WhatsApp',
+                        'direct'    => 'Direct / Langsung',
+                        'referral'  => 'Referral Website Lain',
+                    ] as $srcKey => $srcLbl)
+                        <option value="{{ $srcKey }}" @selected(($filters['source'] ?? '') === $srcKey)>{{ $srcLbl }}</option>
                     @endforeach
                 </select>
             </div>
@@ -1326,6 +1345,46 @@
                                         {{ $props['ip'] }}
                                     </span>
                                 @endif
+                                {{-- Traffic Source Badge (Asal Kunjungan) --}}
+                                @php
+                                    $srcMeta = $props['source'] ?? null;
+                                    if (! is_array($srcMeta) || empty($srcMeta['channel'])) {
+                                        $rawUa = (string) ($props['user_agent'] ?? '');
+                                        if ($rawUa !== '' && preg_match('/Instagram/i', $rawUa)) {
+                                            $srcMeta = ['channel' => 'instagram', 'label' => 'Instagram', 'is_ad' => false];
+                                        } elseif ($rawUa !== '' && preg_match('/(FBAN|FBAV|FB_IAB|FBIOS)/i', $rawUa)) {
+                                            $srcMeta = ['channel' => 'facebook', 'label' => 'Facebook', 'is_ad' => false];
+                                        } elseif ($rawUa !== '' && preg_match('/(BytedanceWebview|musical_ly|TikTok)/i', $rawUa)) {
+                                            $srcMeta = ['channel' => 'tiktok', 'label' => 'TikTok', 'is_ad' => false];
+                                        }
+                                    }
+                                @endphp
+                                @if(is_array($srcMeta) && ! empty($srcMeta['channel']))
+                                    @php
+                                        [$srcBadgeClass, $srcIcon] = match ($srcMeta['channel']) {
+                                            'instagram' => ['bg-rose-50 text-rose-700 border-rose-200', 'fa-brands fa-instagram'],
+                                            'facebook', 'meta_ads' => ['bg-blue-50 text-blue-700 border-blue-200', 'fa-brands fa-facebook'],
+                                            'google'    => ['bg-amber-50 text-amber-800 border-amber-200', 'fa-brands fa-google'],
+                                            'tiktok'    => ['bg-slate-800 text-white border-slate-700', 'fa-brands fa-tiktok'],
+                                            'whatsapp'  => ['bg-emerald-50 text-emerald-700 border-emerald-200', 'fa-brands fa-whatsapp'],
+                                            'youtube'   => ['bg-red-50 text-red-700 border-red-200', 'fa-brands fa-youtube'],
+                                            default     => ['bg-slate-100 text-slate-600 border-slate-200', 'fa-solid fa-globe'],
+                                        };
+                                    @endphp
+                                    <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border {{ $srcBadgeClass }}"
+                                          title="{{ !empty($srcMeta['campaign']) ? 'Campaign: ' . $srcMeta['campaign'] : ($srcMeta['referer'] ?? 'Asal Kunjungan') }}">
+                                        <i class="{{ $srcIcon }} text-[9px]"></i>
+                                        <span>{{ $srcMeta['label'] ?? ucfirst($srcMeta['channel']) }}</span>
+                                    </span>
+                                @endif
+                                {{-- Verifikasi Anti-Bot Manusia --}}
+                                @if(!empty($props['verified_human']))
+                                    <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                          title="Lolos verifikasi browser manusia (anti-bot)">
+                                        <i class="fa-solid fa-shield-check text-[9px]"></i>
+                                        <span>Manusia</span>
+                                    </span>
+                                @endif
                                 {{-- Time --}}
                                 <span class="text-[10px] text-gray-400 font-semibold ml-auto" title="{{ $log->created_at }}">
                                     <i class="fa-solid fa-clock mr-1"></i>{{ $log->created_at?->translatedFormat('d M Y H:i') }} · {{ $log->created_at?->diffForHumans() }}
@@ -1490,6 +1549,34 @@
                                 <div>
                                     <p class="text-[10px] text-gray-400 font-semibold">Jumlah (Qty)</p>
                                     <p class="font-bold text-amber-700" x-text="detail.props.quantity + ' item'"></p>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+
+                    {{-- Detail Khusus Sumber Kunjungan & Anti-Bot --}}
+                    <template x-if="detail.props && detail.props.source && detail.props.source.channel">
+                        <div class="mt-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                            <p class="text-[10px] text-slate-700 font-black uppercase flex items-center gap-1.5 mb-2">
+                                <i class="fa-solid fa-compass text-orange-500"></i> Sumber Kedatangan Pengunjung
+                            </p>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                                <div>
+                                    <p class="text-[10px] text-gray-400 font-semibold">Sumber</p>
+                                    <p class="font-bold text-gray-800" x-text="detail.props.source.label || detail.props.source.channel"></p>
+                                </div>
+                                <div>
+                                    <p class="text-[10px] text-gray-400 font-semibold">Tipe / Medium</p>
+                                    <p class="font-bold text-gray-800" x-text="detail.props.source.medium || (detail.props.source.is_ad ? 'Paid Ads' : '-')"></p>
+                                </div>
+                                <div>
+                                    <p class="text-[10px] text-gray-400 font-semibold">Campaign</p>
+                                    <p class="font-bold text-gray-800 truncate" x-text="detail.props.source.campaign || '—'"></p>
+                                </div>
+                                <div>
+                                    <p class="text-[10px] text-gray-400 font-semibold">Verifikasi Anti-Bot</p>
+                                    <p class="font-bold" :class="detail.props.verified_human ? 'text-emerald-700' : 'text-gray-600'"
+                                       x-text="detail.props.verified_human ? 'Terverifikasi Manusia (JS)' : 'Standar'"></p>
                                 </div>
                             </div>
                         </div>
@@ -1744,6 +1831,21 @@
                     </div>
                 </div>
 
+                {{-- Strip Verifikasi Anti-Bot --}}
+                <div class="px-4 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-2 text-emerald-900 font-bold">
+                        <i class="fa-solid fa-shield-halved text-emerald-600"></i>
+                        <span>Proteksi Anti-Bot Aktif:</span>
+                        <span class="font-semibold text-emerald-800">
+                            <strong x-text="Number(summary.verified_people_period ?? 0).toLocaleString('id-ID')"></strong> orang terverifikasi interaksi manusia / browser nyata
+                        </span>
+                    </div>
+                    <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white text-emerald-700 border border-emerald-200">
+                        <i class="fa-solid fa-robot mr-1 text-gray-400"></i>
+                        <span x-text="Number(summary.bot_events_filtered ?? 0).toLocaleString('id-ID')"></span> hit bot/crawler disaring
+                    </span>
+                </div>
+
                 {{-- Kanvas Grafik Chart.js --}}
                 <div class="bg-white rounded-2xl border border-gray-200 p-4 relative">
                     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -1770,6 +1872,54 @@
                             <span class="text-xs font-bold text-gray-500">Menghitung kunjungan unik harian...</span>
                         </div>
                         <canvas x-ref="canvas"></canvas>
+                    </div>
+                </div>
+
+                {{-- Sumber Kedatangan Pengunjung (IG, FB, Meta Ads, Google, TikTok, Direct) --}}
+                <div class="bg-white rounded-2xl border border-gray-200 p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-xs font-black text-gray-800 uppercase tracking-wide flex items-center gap-1.5">
+                                <i class="fa-solid fa-compass text-orange-500"></i>
+                                Sumber Kedatangan Pengunjung (Per Orang Unik)
+                            </h3>
+                            <p class="text-[11px] text-gray-400 font-medium">Menunjukkan dari mana pengunjung berasal pada periode yang dipilih.</p>
+                        </div>
+                    </div>
+
+                    <template x-if="!sources || sources.length === 0">
+                        <p class="text-xs text-gray-400 italic py-2">Belum ada data sumber kedatangan pada periode ini.</p>
+                    </template>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5" x-show="sources && sources.length > 0">
+                        <template x-for="src in sources" :key="src.channel">
+                            <div class="p-3 rounded-xl bg-slate-50 border border-gray-200/80 space-y-1.5">
+                                <div class="flex items-center justify-between gap-2 text-xs">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <span class="font-bold text-gray-800 truncate" x-text="src.label"></span>
+                                        <template x-if="src.is_ad">
+                                            <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-200 uppercase">Iklan / Ads</span>
+                                        </template>
+                                    </div>
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <span class="font-black text-slate-900 tabular-nums" x-text="src.count + ' org'"></span>
+                                        <span class="text-[10px] font-bold text-gray-500 tabular-nums w-10 text-right" x-text="src.pct + '%'"></span>
+                                    </div>
+                                </div>
+                                <div class="h-1.5 w-full rounded-full bg-gray-200 overflow-hidden">
+                                    <div class="h-1.5 rounded-full transition-all duration-300"
+                                         :class="{
+                                             'bg-rose-500': src.channel === 'instagram',
+                                             'bg-blue-600': src.channel === 'facebook' || src.channel === 'meta_ads',
+                                             'bg-amber-500': src.channel === 'google',
+                                             'bg-slate-800': src.channel === 'tiktok',
+                                             'bg-emerald-600': src.channel === 'whatsapp',
+                                             'bg-orange-500': src.channel !== 'instagram' && src.channel !== 'facebook' && src.channel !== 'meta_ads' && src.channel !== 'google' && src.channel !== 'tiktok' && src.channel !== 'whatsapp'
+                                         }"
+                                         :style="`width: ${Math.min(100, Math.max(2, src.pct))}%`"></div>
+                                </div>
+                            </div>
+                        </template>
                     </div>
                 </div>
 
@@ -1849,6 +1999,7 @@ function dailyVisitChartModal(endpointUrl, logsBaseUrl) {
         todayStr: fmtToday,
         logsBaseUrl: logsBaseUrl,
         series: [],
+        sources: [],
         summary: {},
         chartInstance: null,
 
@@ -1911,6 +2062,7 @@ function dailyVisitChartModal(endpointUrl, logsBaseUrl) {
 
                 const data = await res.json();
                 this.series = data.series || [];
+                this.sources = data.sources || [];
                 this.summary = data.summary || {};
                 if (data.from && !this.customFrom && this.period === 'custom') this.customFrom = data.from;
                 if (data.to && !this.customTo && this.period === 'custom') this.customTo = data.to;

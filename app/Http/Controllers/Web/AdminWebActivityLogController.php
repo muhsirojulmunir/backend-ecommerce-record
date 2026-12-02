@@ -64,6 +64,7 @@ class AdminWebActivityLogController extends Controller
                 'log_name'     => $request->get('log_name', ''),
                 'event'        => $request->get('event', ''),
                 'causer'       => $request->get('causer', ''),
+                'source'       => $request->get('source', ''),
                 'from'         => $request->get('from', ''),
                 'to'           => $request->get('to', ''),
                 'search'       => $request->get('search', ''),
@@ -228,6 +229,11 @@ class AdminWebActivityLogController extends Controller
         // Filter form: pelaku (tidak berlaku untuk tab user agar tidak konflik dengan filter guest)
         if (filled($request->get('causer'))) {
             $query->where('causer_id', $request->get('causer'));
+        }
+
+        // Filter form: sumber kedatangan (instagram, facebook, meta_ads, google, tiktok, whatsapp, direct, dll)
+        if (filled($source = $request->get('source'))) {
+            $query->where('properties->source->channel', $source);
         }
 
         if ($from = $this->parseDate($request->get('from'))) {
@@ -889,6 +895,7 @@ class AdminWebActivityLogController extends Controller
             ->select([
                 'activity_log.created_at',
                 'activity_log.causer_id',
+                'activity_log.log_name',
                 'activity_log.properties',
             ])
             ->cursor();
@@ -903,6 +910,13 @@ class AdminWebActivityLogController extends Controller
         $periodUserVid   = [];
         $periodUserIpUa  = [];
 
+        $personSource        = [];
+        $guestToUserMap      = [];
+        $verifiedEntities    = [];
+        $botEventsFiltered   = 0;
+
+        $humanInteractiveLogs = ['evaluasi_web', 'auth', 'keranjang', 'checkout', 'pesanan', 'ulasan', 'pengembalian', 'rpay', 'rpaywithdrawal'];
+
         foreach ($rows as $row) {
             $props = json_decode($row->properties ?? '{}', true);
             if (! is_array($props)) {
@@ -910,7 +924,8 @@ class AdminWebActivityLogController extends Controller
             }
 
             $ua = trim((string) ($props['user_agent'] ?? ''));
-            if ($ua !== '' && preg_match('/(googlebot|bingbot|slurp|duckduckbot|baiduspider|yandexbot|sogou|exabot|facebot|facebookexternalhit|whatsapp|telegrambot|semrushbot|ahrefsbot|mj12bot|bytespider|gptbot|claudebot|curl\/|wget\/|python-requests|postman|uptime|headless|lighthouse)/i', $ua)) {
+            if ($ua !== '' && self::isBotUserAgent($ua)) {
+                $botEventsFiltered++;
                 continue;
             }
 
@@ -926,6 +941,9 @@ class AdminWebActivityLogController extends Controller
             $vidKey  = $vid !== '' ? 'v_' . $vid : null;
             $ipUaKey = $ip !== '' ? 'g_' . $ip . '_' . $uaHash : null;
 
+            $sourceInfo = $this->extractSourceFromProps($props, $ua);
+            $isHumanSignal = ! empty($props['verified_human']) || in_array((string) $row->log_name, $humanInteractiveLogs, true);
+
             if ($row->causer_id) {
                 $uKey = 'u_' . $row->causer_id;
                 $dailyUsers[$dateStr][$uKey] = true;
@@ -934,10 +952,17 @@ class AdminWebActivityLogController extends Controller
                 if ($vidKey) {
                     $userVidOnDate[$dateStr][$vidKey] = true;
                     $periodUserVid[$vidKey]           = true;
+                    $guestToUserMap[$vidKey]          = $uKey;
                 }
                 if ($ipUaKey) {
                     $userIpUaOnDate[$dateStr][$ipUaKey] = true;
                     $periodUserIpUa[$ipUaKey]           = true;
+                    $guestToUserMap[$ipUaKey]           = $uKey;
+                }
+
+                $this->mergePreferredSource($personSource, $uKey, $sourceInfo);
+                if ($isHumanSignal) {
+                    $verifiedEntities[$uKey] = true;
                 }
             } else {
                 $guestKey = $vidKey ?? $ipUaKey;
@@ -952,6 +977,11 @@ class AdminWebActivityLogController extends Controller
                     'vid'   => $vidKey,
                     'ip_ua' => $ipUaKey,
                 ];
+
+                $this->mergePreferredSource($personSource, $guestKey, $sourceInfo);
+                if ($isHumanSignal) {
+                    $verifiedEntities[$guestKey] = true;
+                }
             }
         }
 
@@ -1007,15 +1037,75 @@ class AdminWebActivityLogController extends Controller
             $cursor->addDay();
         }
 
-        $periodUniqueGuests = 0;
-        foreach ($periodGuestsRaw as $gMeta) {
-            $loggedInPeriod = ($gMeta['vid'] && isset($periodUserVid[$gMeta['vid']]))
-                || ($gMeta['ip_ua'] && isset($periodUserIpUa[$gMeta['ip_ua']]));
-            if (! $loggedInPeriod) {
-                $periodUniqueGuests++;
+        // Gabungkan sumber & status human-verified guest yang login di periode ini ke akun user-nya
+        $canonicalSources  = [];
+        $canonicalVerified = [];
+        foreach (array_keys($periodUsers) as $uKey) {
+            if (isset($personSource[$uKey])) {
+                $canonicalSources[$uKey] = $personSource[$uKey];
+            }
+            if (isset($verifiedEntities[$uKey])) {
+                $canonicalVerified[$uKey] = true;
             }
         }
-        $uniquePeoplePeriod = count($periodUsers) + $periodUniqueGuests;
+
+        $periodUniqueGuests = 0;
+        foreach ($periodGuestsRaw as $gKey => $gMeta) {
+            $mappedUser = ($gMeta['vid'] && isset($guestToUserMap[$gMeta['vid']]))
+                ? $guestToUserMap[$gMeta['vid']]
+                : (($gMeta['ip_ua'] && isset($guestToUserMap[$gMeta['ip_ua']])) ? $guestToUserMap[$gMeta['ip_ua']] : null);
+
+            if ($mappedUser !== null) {
+                if (isset($personSource[$gKey])) {
+                    $this->mergePreferredSource($canonicalSources, $mappedUser, $personSource[$gKey]);
+                }
+                if (isset($verifiedEntities[$gKey])) {
+                    $canonicalVerified[$mappedUser] = true;
+                }
+                continue;
+            }
+
+            $periodUniqueGuests++;
+            if (isset($personSource[$gKey])) {
+                $canonicalSources[$gKey] = $personSource[$gKey];
+            }
+            if (isset($verifiedEntities[$gKey])) {
+                $canonicalVerified[$gKey] = true;
+            }
+        }
+
+        $uniquePeoplePeriod   = count($periodUsers) + $periodUniqueGuests;
+        $verifiedPeoplePeriod = count($canonicalVerified);
+
+        // Hitung distribusi sumber kunjungan per orang unik
+        $sourceCounts = [];
+        foreach ($canonicalSources as $src) {
+            $ch = $src['channel'];
+            if (! isset($sourceCounts[$ch])) {
+                $sourceCounts[$ch] = [
+                    'channel' => $ch,
+                    'label'   => $src['label'],
+                    'is_ad'   => $src['is_ad'],
+                    'count'   => 0,
+                ];
+            }
+            $sourceCounts[$ch]['count']++;
+            if ($src['is_ad']) {
+                $sourceCounts[$ch]['is_ad'] = true;
+            }
+        }
+        uasort($sourceCounts, fn ($a, $b) => $b['count'] <=> $a['count']);
+
+        $sourcesList = [];
+        foreach ($sourceCounts as $item) {
+            $sourcesList[] = [
+                'channel' => $item['channel'],
+                'label'   => $item['label'],
+                'is_ad'   => $item['is_ad'],
+                'count'   => $item['count'],
+                'pct'     => $uniquePeoplePeriod > 0 ? round(($item['count'] / $uniquePeoplePeriod) * 100, 1) : 0,
+            ];
+        }
 
         $totalDays  = max(1, count($series));
         $avgPerDay  = round($sumDailyVisits / $totalDays, 1);
@@ -1032,18 +1122,69 @@ class AdminWebActivityLogController extends Controller
 
         return [
             'series'  => $series,
+            'sources' => $sourcesList,
             'summary' => [
-                'today_total'          => $todayEntry['total'],
-                'today_users'          => $todayEntry['users'],
-                'today_guests'         => $todayEntry['guests'],
-                'avg_per_day'          => $avgPerDay,
-                'peak_total'           => $peakTotal,
-                'peak_date_label'      => $peakDateLabel,
-                'sum_daily_visits'     => $sumDailyVisits,
-                'unique_people_period' => $uniquePeoplePeriod,
-                'total_days'           => $totalDays,
-                'period_label'         => "{$startLbl} — {$endLbl}",
+                'today_total'            => $todayEntry['total'],
+                'today_users'            => $todayEntry['users'],
+                'today_guests'           => $todayEntry['guests'],
+                'avg_per_day'            => $avgPerDay,
+                'peak_total'             => $peakTotal,
+                'peak_date_label'        => $peakDateLabel,
+                'sum_daily_visits'       => $sumDailyVisits,
+                'unique_people_period'   => $uniquePeoplePeriod,
+                'verified_people_period' => $verifiedPeoplePeriod,
+                'bot_events_filtered'    => $botEventsFiltered,
+                'total_days'             => $totalDays,
+                'period_label'           => "{$startLbl} — {$endLbl}",
             ],
         ];
+    }
+
+    private static function isBotUserAgent(string $ua): bool
+    {
+        return (bool) preg_match(
+            '/(bot|crawl|spider|slurp|facebookexternalhit|meta-externalagent|meta-externalfetcher|facebookcatalog|adsbot|mediapartners-google|apis-google|whatsapp|telegrambot|discordbot|applebot|bingpreview|petalbot|yandex|bytespider|gptbot|claudebot|oai-searchbot|perplexitybot|semrush|ahrefs|mj12bot|curl\/|wget\/|python-requests|python-urllib|go-http-client|axios\/|node-fetch|scrapy|postman|insomnia|uptime|headless|phantomjs|selenium|webdriver|playwright|puppeteer|lighthouse)/i',
+            $ua
+        );
+    }
+
+    private function extractSourceFromProps(array $props, string $ua): array
+    {
+        $src = $props['source'] ?? null;
+        if (is_array($src) && ! empty($src['channel'])) {
+            return [
+                'channel' => (string) $src['channel'],
+                'label'   => (string) ($src['label'] ?? ucfirst((string) $src['channel'])),
+                'is_ad'   => ! empty($src['is_ad']),
+            ];
+        }
+
+        // Fallback untuk log lama sebelum fitur tracking sumber dipasang
+        if ($ua !== '') {
+            if (preg_match('/Instagram/i', $ua)) {
+                return ['channel' => 'instagram', 'label' => 'Instagram', 'is_ad' => false];
+            }
+            if (preg_match('/(FBAN|FBAV|FB_IAB|FBIOS)/i', $ua)) {
+                return ['channel' => 'facebook', 'label' => 'Facebook', 'is_ad' => false];
+            }
+            if (preg_match('/(BytedanceWebview|musical_ly|TikTok)/i', $ua)) {
+                return ['channel' => 'tiktok', 'label' => 'TikTok', 'is_ad' => false];
+            }
+        }
+
+        return ['channel' => 'unknown', 'label' => 'Log Lama (Sebelum Update)', 'is_ad' => false];
+    }
+
+    private function mergePreferredSource(array &$map, string $key, array $candidate): void
+    {
+        $priority = fn (array $s): int => match ($s['channel']) {
+            'unknown' => 0,
+            'direct'  => 1,
+            default   => ($s['is_ad'] ? 3 : 2),
+        };
+
+        if (! isset($map[$key]) || $priority($candidate) > $priority($map[$key])) {
+            $map[$key] = $candidate;
+        }
     }
 }
