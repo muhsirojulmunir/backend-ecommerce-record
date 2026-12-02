@@ -7,13 +7,14 @@ use App\Models\User;
 use App\Support\DeviceDetector;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Spatie\Activitylog\Models\Activity;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminWebActivityLogController extends Controller
 {
     /** Log module yang berasal dari interaksi toko (frontend), bukan admin. */
-    private const SHOP_LOG_NAMES = ['pesanan', 'ulasan', 'pengembalian', 'checkout', 'keranjang', 'toko', 'rpay', 'rpaywithdrawal', 'produk', 'pencarian', 'evaluasi_web'];
+    private const SHOP_LOG_NAMES = ['pesanan', 'ulasan', 'pengembalian', 'checkout', 'keranjang', 'toko', 'rpay', 'rpaywithdrawal', 'produk', 'pencarian', 'evaluasi_web', 'kunjungan'];
 
     public function index(Request $request)
     {
@@ -53,6 +54,9 @@ class AdminWebActivityLogController extends Controller
             $dwellPeriod = '30d';
         }
 
+        $todayVisitors = $this->buildDailyVisitorsData(Carbon::today(), Carbon::today());
+        $todayVisitorsSummary = $todayVisitors['series'][0] ?? ['total' => 0, 'users' => 0, 'guests' => 0];
+
         return view('admin.activity-logs', [
             'tab'          => $tab,
             'logs'         => $logs,
@@ -74,12 +78,61 @@ class AdminWebActivityLogController extends Controller
             'causers'      => $causers,
             'stats'        => $this->stats(),
             'analytics'    => $this->analytics($dwellPeriod, $request, $dwellFrom, $dwellTo),
+            'todayVisitors' => $todayVisitorsSummary,
             'tabCounts'    => [
                 'admin' => $adminCount,
                 'user'  => $userCount,
                 'all'   => $allCount,
             ],
         ]);
+    }
+
+    /**
+     * Endpoint JSON: Grafik kunjungan harian website (dihitung per orang unik per hari).
+     * 1 orang yang membuka banyak menu/halaman tetap dihitung 1 kunjungan pada hari tersebut.
+     */
+    public function visitChart(Request $request)
+    {
+        $period = $request->get('period', '14d');
+        $from   = $this->parseDate($request->get('from'));
+        $to     = $this->parseDate($request->get('to'));
+
+        $today = Carbon::today();
+
+        if ($from || $to) {
+            $start = ($from ?? $to)->copy()->startOfDay();
+            $end   = ($to ?? $from)->copy()->startOfDay();
+            if ($start->gt($end)) {
+                [$start, $end] = [$end, $start];
+            }
+            if ($end->gt($today)) {
+                $end = $today->copy();
+            }
+            // Batasi maksimal 90 hari agar grafik tetap ringan & terbaca
+            if ($start->diffInDays($end) > 89) {
+                $start = $end->copy()->subDays(89);
+            }
+            $period = 'custom';
+        } else {
+            $days = match ($period) {
+                '7d'  => 7,
+                '30d' => 30,
+                '90d' => 90,
+                default => 14,
+            };
+            if (! in_array($period, ['7d', '14d', '30d', '90d'], true)) {
+                $period = '14d';
+            }
+            $end   = $today->copy();
+            $start = $today->copy()->subDays($days - 1);
+        }
+
+        $data = $this->buildDailyVisitorsData($start, $end);
+        $data['period'] = $period;
+        $data['from']   = $start->toDateString();
+        $data['to']     = $end->toDateString();
+
+        return response()->json($data);
     }
 
     /**
@@ -805,6 +858,192 @@ class AdminWebActivityLogController extends Controller
             'grand_total_visitors'  => count($periodTotalViewers),
             'latest_total'          => $latestTotal,
             'latest_date'           => $latestDate,
+        ];
+    }
+
+    /**
+     * Hitung jumlah pengunjung unik harian (User Login + Tamu) per orang per hari.
+     * 1 orang yang membuka banyak menu/halaman pada hari yang sama tetap dihitung 1 orang.
+     */
+    private function buildDailyVisitorsData(Carbon $startDate, Carbon $endDate): array
+    {
+        $dayNames   = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+        $monthNames = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
+
+        $start = $startDate->copy()->startOfDay();
+        $end   = $endDate->copy()->endOfDay();
+
+        $allowedLogNames = array_merge(self::SHOP_LOG_NAMES, ['auth']);
+
+        $rows = DB::table('activity_log')
+            ->leftJoin('users', 'users.id', '=', 'activity_log.causer_id')
+            ->whereBetween('activity_log.created_at', [$start, $end])
+            ->where(function ($q) use ($allowedLogNames) {
+                $q->whereIn('activity_log.log_name', $allowedLogNames)
+                  ->orWhere('users.role', 'customer');
+            })
+            ->where(function ($q) {
+                $q->whereNull('users.role')
+                  ->orWhereNotIn('users.role', ['admin', 'super_admin']);
+            })
+            ->select([
+                'activity_log.created_at',
+                'activity_log.causer_id',
+                'activity_log.properties',
+            ])
+            ->cursor();
+
+        $dailyUsers      = [];
+        $dailyGuestsRaw  = [];
+        $userVidOnDate   = [];
+        $userIpUaOnDate  = [];
+
+        $periodUsers     = [];
+        $periodGuestsRaw = [];
+        $periodUserVid   = [];
+        $periodUserIpUa  = [];
+
+        foreach ($rows as $row) {
+            $props = json_decode($row->properties ?? '{}', true);
+            if (! is_array($props)) {
+                $props = [];
+            }
+
+            $ua = trim((string) ($props['user_agent'] ?? ''));
+            if ($ua !== '' && preg_match('/(googlebot|bingbot|slurp|duckduckbot|baiduspider|yandexbot|sogou|exabot|facebot|facebookexternalhit|whatsapp|telegrambot|semrushbot|ahrefsbot|mj12bot|bytespider|gptbot|claudebot|curl\/|wget\/|python-requests|postman|uptime|headless|lighthouse)/i', $ua)) {
+                continue;
+            }
+
+            $ip  = trim((string) ($props['ip'] ?? ''));
+            $vid = trim((string) ($props['visitor_id'] ?? ''));
+
+            if (! $row->causer_id && $ip === '' && $vid === '') {
+                continue;
+            }
+
+            $dateStr = Carbon::parse($row->created_at)->format('Y-m-d');
+            $uaHash  = $ua !== '' ? substr(md5($ua), 0, 10) : 'noua';
+            $vidKey  = $vid !== '' ? 'v_' . $vid : null;
+            $ipUaKey = $ip !== '' ? 'g_' . $ip . '_' . $uaHash : null;
+
+            if ($row->causer_id) {
+                $uKey = 'u_' . $row->causer_id;
+                $dailyUsers[$dateStr][$uKey] = true;
+                $periodUsers[$uKey]          = true;
+
+                if ($vidKey) {
+                    $userVidOnDate[$dateStr][$vidKey] = true;
+                    $periodUserVid[$vidKey]           = true;
+                }
+                if ($ipUaKey) {
+                    $userIpUaOnDate[$dateStr][$ipUaKey] = true;
+                    $periodUserIpUa[$ipUaKey]           = true;
+                }
+            } else {
+                $guestKey = $vidKey ?? $ipUaKey;
+                if (! $guestKey) {
+                    continue;
+                }
+                $dailyGuestsRaw[$dateStr][$guestKey] = [
+                    'vid'   => $vidKey,
+                    'ip_ua' => $ipUaKey,
+                ];
+                $periodGuestsRaw[$guestKey] = [
+                    'vid'   => $vidKey,
+                    'ip_ua' => $ipUaKey,
+                ];
+            }
+        }
+
+        $series         = [];
+        $sumDailyVisits = 0;
+        $peakTotal      = 0;
+        $peakDateLabel  = '-';
+
+        $cursor = $start->copy();
+        $endDay = $endDate->copy()->startOfDay();
+
+        while ($cursor->lte($endDay)) {
+            $dStr = $cursor->toDateString();
+
+            $usersCount = isset($dailyUsers[$dStr]) ? count($dailyUsers[$dStr]) : 0;
+
+            $guestsCount = 0;
+            if (! empty($dailyGuestsRaw[$dStr])) {
+                foreach ($dailyGuestsRaw[$dStr] as $gMeta) {
+                    $alreadyLoggedInToday = ($gMeta['vid'] && isset($userVidOnDate[$dStr][$gMeta['vid']]))
+                        || ($gMeta['ip_ua'] && isset($userIpUaOnDate[$dStr][$gMeta['ip_ua']]));
+
+                    if (! $alreadyLoggedInToday) {
+                        $guestsCount++;
+                    }
+                }
+            }
+
+            $totalCount      = $usersCount + $guestsCount;
+            $sumDailyVisits += $totalCount;
+
+            $dayName   = $dayNames[$cursor->dayOfWeek] ?? '';
+            $monName   = $monthNames[$cursor->month] ?? '';
+            $shortLbl  = "{$cursor->day} {$monName}";
+            $fullDate  = "{$dayName}, {$cursor->day} {$monName} {$cursor->year}";
+
+            if ($totalCount >= $peakTotal && $totalCount > 0) {
+                $peakTotal     = $totalCount;
+                $peakDateLabel = $fullDate;
+            }
+
+            $series[] = [
+                'date'      => $dStr,
+                'label'     => $shortLbl,
+                'full_date' => $fullDate,
+                'day_name'  => $dayName,
+                'is_today'  => $cursor->isToday(),
+                'users'     => $usersCount,
+                'guests'    => $guestsCount,
+                'total'     => $totalCount,
+            ];
+
+            $cursor->addDay();
+        }
+
+        $periodUniqueGuests = 0;
+        foreach ($periodGuestsRaw as $gMeta) {
+            $loggedInPeriod = ($gMeta['vid'] && isset($periodUserVid[$gMeta['vid']]))
+                || ($gMeta['ip_ua'] && isset($periodUserIpUa[$gMeta['ip_ua']]));
+            if (! $loggedInPeriod) {
+                $periodUniqueGuests++;
+            }
+        }
+        $uniquePeoplePeriod = count($periodUsers) + $periodUniqueGuests;
+
+        $totalDays  = max(1, count($series));
+        $avgPerDay  = round($sumDailyVisits / $totalDays, 1);
+
+        $todayStr   = Carbon::today()->toDateString();
+        $todayEntry = collect($series)->firstWhere('date', $todayStr) ?? [
+            'total'  => 0,
+            'users'  => 0,
+            'guests' => 0,
+        ];
+
+        $startLbl = $start->day . ' ' . ($monthNames[$start->month] ?? '') . ' ' . $start->year;
+        $endLbl   = $endDay->day . ' ' . ($monthNames[$endDay->month] ?? '') . ' ' . $endDay->year;
+
+        return [
+            'series'  => $series,
+            'summary' => [
+                'today_total'          => $todayEntry['total'],
+                'today_users'          => $todayEntry['users'],
+                'today_guests'         => $todayEntry['guests'],
+                'avg_per_day'          => $avgPerDay,
+                'peak_total'           => $peakTotal,
+                'peak_date_label'      => $peakDateLabel,
+                'sum_daily_visits'     => $sumDailyVisits,
+                'unique_people_period' => $uniquePeoplePeriod,
+                'total_days'           => $totalDays,
+                'period_label'         => "{$startLbl} — {$endLbl}",
+            ],
         ];
     }
 }

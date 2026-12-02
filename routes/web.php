@@ -268,6 +268,7 @@ Route::prefix('admin')->group(function () {
         // Activity Logs (Log Aktivitas)
         Route::prefix('activity-logs')->middleware('can:view activity logs')->group(function () {
             Route::get('/', [AdminWebActivityLogController::class, 'index'])->name('admin.activity-logs');
+            Route::get('/visit-chart', [AdminWebActivityLogController::class, 'visitChart'])->name('admin.activity-logs.visit-chart');
             Route::get('/export', [AdminWebActivityLogController::class, 'export'])->name('admin.activity-logs.export');
             Route::delete('/prune', [AdminWebActivityLogController::class, 'prune'])->name('admin.activity-logs.prune');
         });

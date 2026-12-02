@@ -21,6 +21,7 @@
         'remove_from_cart' => ['Hapus Item',  'fa-cart-arrow-down',    'bg-red-100 text-red-700',         'bg-red-400'],
         'checkout_view'    => ['Buka Kasir',  'fa-cash-register',      'bg-violet-100 text-violet-700',   'bg-violet-500'],
         'dwell'            => ['Dwell Time',  'fa-stopwatch',          'bg-amber-100 text-amber-700',     'bg-amber-500'],
+        'visit'            => ['Kunjungan',   'fa-person-walking',     'bg-orange-100 text-orange-700',   'bg-orange-500'],
     ];
     $moduleIcons = [
         'produk'         => 'fa-box-open',
@@ -39,6 +40,7 @@
         'rpay'           => 'fa-wallet',
         'rpaywithdrawal' => 'fa-money-bill-transfer',
         'evaluasi_web'  => 'fa-stopwatch',
+        'kunjungan'      => 'fa-door-open',
     ];
     $hasFilter = collect($filters)->filter(fn($v) => $v !== '')->isNotEmpty();
     $currentTab = $tab ?? 'admin';
@@ -860,43 +862,57 @@
         </div>
     @endif
 
-    {{-- ── Tab Navigasi Pill ── --}}
-    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-1.5 flex gap-1">
-        @php
-            $tabConfig = [
-                'admin' => [
-                    'label'  => 'Aktivitas Admin',
-                    'icon'   => 'fa-user-shield',
-                    'count'  => $tabCounts['admin'],
-                    'color'  => $currentTab === 'admin' ? 'bg-blue-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100',
-                    'badge'  => 'bg-blue-100 text-blue-700',
-                ],
-                'user' => [
-                    'label'  => 'User & Tamu',
-                    'icon'   => 'fa-users',
-                    'count'  => $tabCounts['user'],
-                    'color'  => $currentTab === 'user' ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100',
-                    'badge'  => 'bg-emerald-100 text-emerald-700',
-                ],
-                'all' => [
-                    'label'  => 'Semua / Sistem',
-                    'icon'   => 'fa-server',
-                    'count'  => $tabCounts['all'],
-                    'color'  => $currentTab === 'all' ? 'bg-slate-700 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100',
-                    'badge'  => 'bg-slate-100 text-slate-700',
-                ],
-            ];
-        @endphp
-        @foreach ($tabConfig as $tabKey => $tc)
-            <a href="{{ route('admin.activity-logs', array_merge(request()->except(['tab','page']), ['tab' => $tabKey])) }}"
-               class="flex-1 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold transition-all duration-150 {{ $tc['color'] }}">
-                <i class="fa-solid {{ $tc['icon'] }}"></i>
-                <span>{{ $tc['label'] }}</span>
-                <span class="ml-auto text-[10px] font-black px-2 py-0.5 rounded-full {{ $currentTab === $tabKey ? 'bg-white/25 text-white' : $tc['badge'] }}">
-                    {{ number_format($tc['count']) }}
+    {{-- ── Tab Navigasi Pill + Button Grafik Kunjungan ── --}}
+    <div class="flex flex-col lg:flex-row lg:items-center gap-2.5">
+        <div class="flex-1 bg-white rounded-2xl border border-gray-100 shadow-sm p-1.5 flex flex-col sm:flex-row gap-1">
+            @php
+                $tabConfig = [
+                    'admin' => [
+                        'label'  => 'Aktivitas Admin',
+                        'icon'   => 'fa-user-shield',
+                        'count'  => $tabCounts['admin'],
+                        'color'  => $currentTab === 'admin' ? 'bg-blue-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100',
+                        'badge'  => 'bg-blue-100 text-blue-700',
+                    ],
+                    'user' => [
+                        'label'  => 'User & Tamu',
+                        'icon'   => 'fa-users',
+                        'count'  => $tabCounts['user'],
+                        'color'  => $currentTab === 'user' ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100',
+                        'badge'  => 'bg-emerald-100 text-emerald-700',
+                    ],
+                    'all' => [
+                        'label'  => 'Semua / Sistem',
+                        'icon'   => 'fa-server',
+                        'count'  => $tabCounts['all'],
+                        'color'  => $currentTab === 'all' ? 'bg-slate-700 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100',
+                        'badge'  => 'bg-slate-100 text-slate-700',
+                    ],
+                ];
+            @endphp
+            @foreach ($tabConfig as $tabKey => $tc)
+                <a href="{{ route('admin.activity-logs', array_merge(request()->except(['tab','page']), ['tab' => $tabKey])) }}"
+                   class="flex-1 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold transition-all duration-150 {{ $tc['color'] }}">
+                    <i class="fa-solid {{ $tc['icon'] }}"></i>
+                    <span>{{ $tc['label'] }}</span>
+                    <span class="ml-auto text-[10px] font-black px-2 py-0.5 rounded-full {{ $currentTab === $tabKey ? 'bg-white/25 text-white' : $tc['badge'] }}">
+                        {{ number_format($tc['count']) }}
+                    </span>
+                </a>
+            @endforeach
+        </div>
+
+        <button type="button"
+                @click="$dispatch('open-visit-chart')"
+                class="bg-slate-900 hover:bg-orange-600 text-white rounded-2xl px-4 py-3 text-xs font-black shadow-sm transition-all duration-150 flex items-center justify-center gap-2.5 cursor-pointer shrink-0 border border-slate-800 hover:border-orange-500">
+            <i class="fa-solid fa-chart-column text-orange-400 text-sm"></i>
+            <span>Lihat Grafik Kunjungan</span>
+            @if(isset($todayVisitors))
+                <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-white/15 text-orange-200 tabular-nums">
+                    {{ number_format($todayVisitors['total']) }} org hari ini
                 </span>
-            </a>
-        @endforeach
+            @endif
+        </button>
     </div>
 
     {{-- ── Filter ── --}}
@@ -1598,7 +1614,452 @@
         </div>
     </div>
 
+    {{-- ════════════════════════════════════════════════════════════════ --}}
+    {{-- MODAL: Grafik Kunjungan Harian Website (Per Orang Unik / Hari) --}}
+    {{-- ════════════════════════════════════════════════════════════════ --}}
+    <div x-data="dailyVisitChartModal('{{ route('admin.activity-logs.visit-chart') }}', '{{ route('admin.activity-logs') }}')"
+         @open-visit-chart.window="openModal()"
+         @keydown.escape.window="if (open) closeModal()"
+         x-show="open"
+         x-transition.opacity
+         x-cloak
+         class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-5xl flex flex-col border border-gray-100 overflow-hidden"
+             style="max-height: 92vh;"
+             @click.away="closeModal()">
+
+            {{-- Header Modal --}}
+            <div class="px-5 sm:px-6 py-4 bg-slate-900 text-white flex items-center justify-between gap-4 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-orange-500 text-white flex items-center justify-center text-base shrink-0 shadow-sm">
+                        <i class="fa-solid fa-chart-column"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h2 class="font-black text-sm sm:text-base tracking-tight truncate">Grafik Kunjungan Harian Website (Per Orang)</h2>
+                        <p class="text-[11px] text-slate-300 truncate">
+                            Setiap pengunjung (User Login &amp; Tamu) dihitung maksimal 1x per hari meski membuka banyak menu.
+                        </p>
+                    </div>
+                </div>
+                <button type="button" @click="closeModal()"
+                        class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white flex items-center justify-center transition cursor-pointer shrink-0">
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            {{-- Body Modal --}}
+            <div class="px-5 sm:px-6 py-5 overflow-y-auto space-y-5 flex-1">
+
+                {{-- Kontrol Periode, Rentang Tanggal & Tipe Grafik --}}
+                <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-4 border-b border-gray-100">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <template x-for="opt in periodOptions" :key="opt.key">
+                            <button type="button"
+                                    @click="selectPeriod(opt.key)"
+                                    :class="period === opt.key ? 'bg-orange-600 text-white shadow-sm' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'"
+                                    class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer"
+                                    x-text="opt.label"></button>
+                        </template>
+
+                        <div class="flex flex-wrap items-center gap-1.5 ml-0 sm:ml-2 bg-slate-50 px-2.5 py-1 rounded-xl border border-gray-200">
+                            <input type="date" x-model="customFrom" :max="todayStr"
+                                   class="bg-transparent text-xs font-semibold text-gray-700 focus:outline-none">
+                            <span class="text-gray-400 text-xs">—</span>
+                            <input type="date" x-model="customTo" :max="todayStr"
+                                   class="bg-transparent text-xs font-semibold text-gray-700 focus:outline-none">
+                            <button type="button" @click="applyCustomRange()"
+                                    class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-orange-600 text-white text-[11px] font-bold transition cursor-pointer">
+                                Terapkan
+                            </button>
+                        </div>
+                    </div>
+
+                    {{-- Switcher Jenis Grafik --}}
+                    <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-fit shrink-0">
+                        <button type="button"
+                                @click="switchChartType('bar')"
+                                :class="chartType === 'bar' ? 'bg-white text-slate-900 shadow-xs font-black' : 'text-gray-500 hover:text-gray-800 font-bold'"
+                                class="px-3 py-1.5 rounded-lg text-xs transition flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-chart-column text-orange-500"></i>
+                            <span>Batang</span>
+                        </button>
+                        <button type="button"
+                                @click="switchChartType('line')"
+                                :class="chartType === 'line' ? 'bg-white text-slate-900 shadow-xs font-black' : 'text-gray-500 hover:text-gray-800 font-bold'"
+                                class="px-3 py-1.5 rounded-lg text-xs transition flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-chart-line text-emerald-600"></i>
+                            <span>Garis Tren</span>
+                        </button>
+                    </div>
+                </div>
+
+                {{-- Error Alert --}}
+                <div x-show="error" x-cloak class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                    <span x-text="error"></span>
+                </div>
+
+                {{-- 4 Kartu Ringkasan KPI --}}
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70">
+                        <p class="text-[10px] font-black text-gray-400 uppercase tracking-wider">Kunjungan Hari Ini</p>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-2xl font-black text-slate-900 tabular-nums" x-text="summary.today_total ?? 0"></span>
+                            <span class="text-xs font-bold text-gray-500">orang</span>
+                        </div>
+                        <p class="text-[11px] text-gray-500 font-semibold mt-1">
+                            <span class="text-emerald-600" x-text="(summary.today_users ?? 0) + ' User'"></span>
+                            <span class="mx-1">·</span>
+                            <span class="text-orange-600" x-text="(summary.today_guests ?? 0) + ' Tamu'"></span>
+                        </p>
+                    </div>
+
+                    <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70">
+                        <p class="text-[10px] font-black text-gray-400 uppercase tracking-wider">Rata-rata Per Hari</p>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-2xl font-black text-slate-900 tabular-nums" x-text="summary.avg_per_day ?? 0"></span>
+                            <span class="text-xs font-bold text-gray-500">org/hari</span>
+                        </div>
+                        <p class="text-[11px] text-gray-400 font-medium mt-1 truncate" x-text="summary.period_label || '-'"></p>
+                    </div>
+
+                    <div class="p-3.5 rounded-2xl bg-orange-50/70 border border-orange-200/70">
+                        <p class="text-[10px] font-black text-orange-700 uppercase tracking-wider">Hari Teramai</p>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-2xl font-black text-orange-700 tabular-nums" x-text="summary.peak_total ?? 0"></span>
+                            <span class="text-xs font-bold text-orange-600">orang</span>
+                        </div>
+                        <p class="text-[11px] text-orange-800/80 font-semibold mt-1 truncate" x-text="summary.peak_date_label || '-'"></p>
+                    </div>
+
+                    <div class="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/70">
+                        <p class="text-[10px] font-black text-emerald-700 uppercase tracking-wider">Total Kunjungan Periode</p>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-2xl font-black text-emerald-800 tabular-nums" x-text="Number(summary.sum_daily_visits ?? 0).toLocaleString('id-ID')"></span>
+                            <span class="text-xs font-bold text-emerald-700">kunjungan</span>
+                        </div>
+                        <p class="text-[11px] text-emerald-800/80 font-semibold mt-1">
+                            <span x-text="Number(summary.unique_people_period ?? 0).toLocaleString('id-ID')"></span> orang unik berbeda
+                        </p>
+                    </div>
+                </div>
+
+                {{-- Kanvas Grafik Chart.js --}}
+                <div class="bg-white rounded-2xl border border-gray-200 p-4 relative">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div class="flex flex-wrap items-center gap-4 text-xs font-bold">
+                            <span x-show="chartType === 'line'" x-cloak class="inline-flex items-center gap-1.5 text-gray-700">
+                                <span class="w-3 h-3 rounded-sm bg-slate-900 inline-block"></span>
+                                Total Pengunjung
+                            </span>
+                            <span class="inline-flex items-center gap-1.5 text-gray-700">
+                                <span class="w-3 h-3 rounded-sm bg-emerald-600 inline-block"></span>
+                                User Login (Customer)
+                            </span>
+                            <span class="inline-flex items-center gap-1.5 text-gray-700">
+                                <span class="w-3 h-3 rounded-sm bg-orange-500 inline-block"></span>
+                                Pengunjung Tamu (Guest)
+                            </span>
+                        </div>
+                        <span class="text-[11px] text-gray-400 font-medium">Arahkan kursor / ketuk grafik untuk rincian</span>
+                    </div>
+
+                    <div class="relative h-72 sm:h-80 w-full">
+                        <div x-show="loading" class="absolute inset-0 bg-white/80 z-10 flex flex-col items-center justify-center gap-2 rounded-xl">
+                            <i class="fa-solid fa-spinner fa-spin text-2xl text-orange-600"></i>
+                            <span class="text-xs font-bold text-gray-500">Menghitung kunjungan unik harian...</span>
+                        </div>
+                        <canvas x-ref="canvas"></canvas>
+                    </div>
+                </div>
+
+                {{-- Tabel Rincian Harian (urut dari tanggal terbaru) --}}
+                <div class="border border-gray-200 rounded-2xl overflow-hidden">
+                    <div class="px-4 py-2.5 bg-slate-50 border-b border-gray-200 flex items-center justify-between">
+                        <span class="text-xs font-black text-gray-700 uppercase tracking-wide">Rincian Pengunjung Per Tanggal</span>
+                        <span class="text-[11px] text-gray-500 font-semibold" x-text="(series.length || 0) + ' hari ditampilkan'"></span>
+                    </div>
+                    <div class="max-h-56 overflow-y-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-gray-50 border-b border-gray-100 sticky top-0">
+                                <tr class="text-[10px] font-black uppercase text-gray-500">
+                                    <th class="px-4 py-2.5">Tanggal</th>
+                                    <th class="px-4 py-2.5 text-center text-emerald-700">User Login</th>
+                                    <th class="px-4 py-2.5 text-center text-orange-600">Tamu</th>
+                                    <th class="px-4 py-2.5 text-center text-slate-900">Total Orang</th>
+                                    <th class="px-4 py-2.5 text-right">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                <template x-for="row in [...series].reverse()" :key="row.date">
+                                    <tr class="hover:bg-slate-50/80 transition" :class="row.is_today ? 'bg-orange-50/40' : ''">
+                                        <td class="px-4 py-2.5 font-bold text-gray-800">
+                                            <span x-text="row.full_date"></span>
+                                            <template x-if="row.is_today">
+                                                <span class="ml-1.5 text-[9px] font-black px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 uppercase">Hari Ini</span>
+                                            </template>
+                                        </td>
+                                        <td class="px-4 py-2.5 text-center font-bold text-emerald-700 tabular-nums" x-text="row.users + ' org'"></td>
+                                        <td class="px-4 py-2.5 text-center font-bold text-orange-600 tabular-nums" x-text="row.guests + ' org'"></td>
+                                        <td class="px-4 py-2.5 text-center">
+                                            <span class="inline-block font-black text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded-full tabular-nums" x-text="row.total + ' org'"></span>
+                                        </td>
+                                        <td class="px-4 py-2.5 text-right">
+                                            <a :href="`${logsBaseUrl}?tab=user&from=${row.date}&to=${row.date}`"
+                                               class="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 hover:text-orange-600 transition">
+                                                <span>Lihat Log</span>
+                                                <i class="fa-solid fa-arrow-right text-[9px]"></i>
+                                            </a>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                {{-- Catatan Cara Hitung --}}
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-gray-600 flex items-start gap-2.5">
+                    <i class="fa-solid fa-circle-info text-slate-500 mt-0.5 shrink-0"></i>
+                    <p class="leading-relaxed">
+                        <strong>Logika Perhitungan Per Orangan:</strong> Setiap customer yang login dihitung berdasarkan akun (1 akun = 1 orang/hari), dan setiap tamu dihitung berdasarkan perangkat/browser unik (1 perangkat = 1 orang/hari). Jika satu orang membuka banyak halaman/menu atau berpindah dari tamu lalu login di hari yang sama, sistem tetap menghitungnya sebagai <strong>1 orang</strong>. Bot/crawler mesin pencari &amp; admin toko otomatis dikecualikan.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
 </div>
+
+{{-- Chart.js CDN untuk Grafik Kunjungan Harian --}}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+function dailyVisitChartModal(endpointUrl, logsBaseUrl) {
+    const today = new Date();
+    const fmtToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+    return {
+        open: false,
+        loading: false,
+        error: '',
+        period: '14d',
+        chartType: 'bar',
+        customFrom: '',
+        customTo: '',
+        todayStr: fmtToday,
+        logsBaseUrl: logsBaseUrl,
+        series: [],
+        summary: {},
+        chartInstance: null,
+
+        periodOptions: [
+            { key: '7d',  label: '7 Hari' },
+            { key: '14d', label: '14 Hari' },
+            { key: '30d', label: '30 Hari' },
+            { key: '90d', label: '90 Hari' },
+        ],
+
+        openModal() {
+            this.open = true;
+            this.fetchData();
+        },
+
+        closeModal() {
+            this.open = false;
+        },
+
+        selectPeriod(key) {
+            this.period = key;
+            this.customFrom = '';
+            this.customTo = '';
+            this.fetchData();
+        },
+
+        applyCustomRange() {
+            if (!this.customFrom && !this.customTo) {
+                this.error = 'Pilih tanggal mulai atau tanggal akhir terlebih dahulu.';
+                return;
+            }
+            this.period = 'custom';
+            this.fetchData();
+        },
+
+        switchChartType(type) {
+            this.chartType = type;
+            this.renderChart();
+        },
+
+        async fetchData() {
+            this.loading = true;
+            this.error = '';
+
+            try {
+                const params = new URLSearchParams();
+                params.set('period', this.period);
+                if (this.period === 'custom') {
+                    if (this.customFrom) params.set('from', this.customFrom);
+                    if (this.customTo) params.set('to', this.customTo);
+                }
+
+                const res = await fetch(`${endpointUrl}?${params.toString()}`, {
+                    headers: { 'Accept': 'application/json' }
+                });
+
+                if (!res.ok) {
+                    throw new Error('Gagal memuat data grafik kunjungan.');
+                }
+
+                const data = await res.json();
+                this.series = data.series || [];
+                this.summary = data.summary || {};
+                if (data.from && !this.customFrom && this.period === 'custom') this.customFrom = data.from;
+                if (data.to && !this.customTo && this.period === 'custom') this.customTo = data.to;
+
+                this.$nextTick(() => this.renderChart());
+            } catch (e) {
+                this.error = e.message || 'Terjadi kesalahan saat memuat grafik.';
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        renderChart() {
+            const canvas = this.$refs.canvas;
+            if (!canvas || typeof Chart === 'undefined') {
+                if (typeof Chart === 'undefined') {
+                    this.error = 'Library grafik (Chart.js) gagal dimuat. Pastikan koneksi internet aktif lalu muat ulang halaman.';
+                }
+                return;
+            }
+
+            if (this.chartInstance) {
+                this.chartInstance.destroy();
+                this.chartInstance = null;
+            }
+
+            const labels = this.series.map(r => r.label);
+            const usersData = this.series.map(r => r.users);
+            const guestsData = this.series.map(r => r.guests);
+            const totalData = this.series.map(r => r.total);
+            const fullDates = this.series.map(r => r.full_date);
+
+            const isBar = this.chartType === 'bar';
+
+            const datasets = isBar
+                ? [
+                    {
+                        label: 'User Login',
+                        data: usersData,
+                        backgroundColor: '#059669',
+                        hoverBackgroundColor: '#047857',
+                        borderRadius: { topLeft: 0, topRight: 0, bottomLeft: 4, bottomRight: 4 },
+                        borderSkipped: false,
+                        maxBarThickness: 32,
+                    },
+                    {
+                        label: 'Tamu (Guest)',
+                        data: guestsData,
+                        backgroundColor: '#f97316',
+                        hoverBackgroundColor: '#ea580c',
+                        borderRadius: { topLeft: 6, topRight: 6, bottomLeft: 0, bottomRight: 0 },
+                        borderSkipped: false,
+                        maxBarThickness: 32,
+                    }
+                ]
+                : [
+                    {
+                        label: 'Total Pengunjung Unik',
+                        data: totalData,
+                        borderColor: '#0f172a',
+                        backgroundColor: 'rgba(15, 23, 42, 0.08)',
+                        borderWidth: 2.5,
+                        tension: 0.3,
+                        fill: true,
+                        pointRadius: 4,
+                        pointHoverRadius: 6,
+                        pointBackgroundColor: '#0f172a',
+                    },
+                    {
+                        label: 'User Login',
+                        data: usersData,
+                        borderColor: '#059669',
+                        backgroundColor: 'transparent',
+                        borderWidth: 2,
+                        tension: 0.3,
+                        pointRadius: 3,
+                        pointBackgroundColor: '#059669',
+                    },
+                    {
+                        label: 'Tamu (Guest)',
+                        data: guestsData,
+                        borderColor: '#f97316',
+                        backgroundColor: 'transparent',
+                        borderWidth: 2,
+                        tension: 0.3,
+                        pointRadius: 3,
+                        pointBackgroundColor: '#f97316',
+                    }
+                ];
+
+            this.chartInstance = new Chart(canvas.getContext('2d'), {
+                type: isBar ? 'bar' : 'line',
+                data: { labels, datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#0f172a',
+                            titleColor: '#f8fafc',
+                            bodyColor: '#e2e8f0',
+                            padding: 12,
+                            cornerRadius: 10,
+                            callbacks: {
+                                title: (items) => {
+                                    const idx = items[0]?.dataIndex ?? 0;
+                                    return fullDates[idx] || items[0]?.label || '';
+                                },
+                                afterBody: (items) => {
+                                    const idx = items[0]?.dataIndex ?? 0;
+                                    const tot = totalData[idx] ?? 0;
+                                    return isBar ? [`────────────────`, `Total Pengunjung: ${tot} orang`] : [];
+                                },
+                                label: (ctx) => ` ${ctx.dataset.label}: ${ctx.parsed.y} orang`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            stacked: isBar,
+                            grid: { display: false },
+                            ticks: {
+                                font: { size: 11, weight: '600' },
+                                color: '#64748b',
+                                maxRotation: 45,
+                                autoSkip: true,
+                                maxTicksLimit: 15,
+                            }
+                        },
+                        y: {
+                            stacked: isBar,
+                            beginAtZero: true,
+                            grid: { color: '#f1f5f9' },
+                            ticks: {
+                                precision: 0,
+                                font: { size: 11, weight: '600' },
+                                color: '#64748b',
+                                callback: (v) => Number.isInteger(v) ? v + ' org' : ''
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    };
+}
+</script>
 
 {{-- Skrip Komponen Alpine.js untuk Kalender Rentang Tanggal --}}
 <script>
