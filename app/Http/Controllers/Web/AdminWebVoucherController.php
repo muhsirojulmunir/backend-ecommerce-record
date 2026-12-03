@@ -25,7 +25,7 @@ class AdminWebVoucherController extends Controller
             $query->where('type', $request->type);
         }
 
-        // Eager load category jika kolom tersedia di database
+        // Eager load category & excludedCategory jika kolom tersedia di database
         if (Schema::hasColumn('vouchers', 'category_id')) {
             $query->with('category');
 
@@ -37,6 +37,9 @@ class AdminWebVoucherController extends Controller
                     $query->where('category_id', $request->category_id);
                 }
             }
+        }
+        if (Schema::hasColumn('vouchers', 'excluded_category_id')) {
+            $query->with('excludedCategory');
         }
 
         // Filter status
@@ -158,7 +161,7 @@ class AdminWebVoucherController extends Controller
     }
 
     /**
-     * Buat voucher promo khusus / bersama (seperti kode "RECORD").
+     * Buat voucher promo khusus / bersama (seperti kode "RECORD" atau Voucher Free Ongkir).
      */
     public function storePromo(Request $request)
     {
@@ -173,11 +176,15 @@ class AdminWebVoucherController extends Controller
         }
 
         $validated = $request->validate([
-            'code'        => 'required|string|max:20|unique:vouchers,code',
-            'amount'      => 'required|integer|min:1000',
-            'total_quota' => 'nullable|integer|min:1',
-            'expires_at'  => 'nullable|date|after:today',
-            'category_id' => 'nullable|exists:categories,id',
+            'code'                 => 'required|string|max:20|unique:vouchers,code',
+            'discount_type'        => 'nullable|in:fixed,shipping',
+            'amount'               => 'required|integer|min:1000',
+            'total_quota'          => 'nullable|integer|min:1',
+            'expires_at'           => 'nullable|date|after:today',
+            'category_rule'        => 'nullable|in:all,only,exclude',
+            'category_id'          => 'nullable|exists:categories,id',
+            'excluded_category_id' => 'nullable|exists:categories,id',
+            'usage_limit_mode'     => 'nullable|in:once,unlimited',
         ], [
             'code.required'      => 'Kode voucher promo wajib diisi.',
             'code.unique'        => 'Kode voucher tersebut sudah digunakan. Silakan gunakan kode lain.',
@@ -186,12 +193,20 @@ class AdminWebVoucherController extends Controller
             'expires_at.after'   => 'Tanggal kadaluarsa harus setelah hari ini.',
         ]);
 
-        $code = strtoupper(trim($validated['code']));
+        $code         = strtoupper(trim($validated['code']));
+        $discountType = $validated['discount_type'] ?? 'fixed';
+        $categoryRule = $validated['category_rule'] ?? ($request->filled('excluded_category_id') ? 'exclude' : ($request->filled('category_id') ? 'only' : 'all'));
+        $isUnlimited  = ($validated['usage_limit_mode'] ?? 'once') === 'unlimited';
+
         $expiresAt = $validated['expires_at']
             ? \Carbon\Carbon::parse($validated['expires_at'])->endOfDay()
             : null;
 
-        $hasCategoryCol = Schema::hasColumn('vouchers', 'category_id');
+        $hasCategoryCol         = Schema::hasColumn('vouchers', 'category_id');
+        $hasDiscountTypeCol     = Schema::hasColumn('vouchers', 'discount_type');
+        $hasExcludedCategoryCol = Schema::hasColumn('vouchers', 'excluded_category_id');
+
+        $batchPrefix = $discountType === 'shipping' ? 'FREE ONGKIR ' : 'PROMO ';
 
         $voucherData = [
             'code'             => $code,
@@ -199,63 +214,119 @@ class AdminWebVoucherController extends Controller
             'amount'           => $validated['amount'],
             'total_quota'      => $validated['total_quota'] ?? null,
             'used_count'       => 0,
-            'limit_per_user'   => 1,
-            'limit_per_device' => 1,
+            'limit_per_user'   => $isUnlimited ? 0 : 1,
+            'limit_per_device' => $isUnlimited ? 0 : 1,
             'expires_at'       => $expiresAt,
-            'batch_label'      => 'PROMO ' . $code,
+            'batch_label'      => $batchPrefix . $code,
             'created_by'       => Auth::id(),
             'is_used'          => false,
         ];
 
-        if ($hasCategoryCol && $request->filled('category_id')) {
-            $voucherData['category_id'] = $request->category_id;
+        if ($hasDiscountTypeCol) {
+            $voucherData['discount_type'] = $discountType;
+        }
+        if ($hasCategoryCol) {
+            $voucherData['category_id'] = ($categoryRule === 'only' && $request->filled('category_id'))
+                ? $request->category_id
+                : null;
+        }
+        if ($hasExcludedCategoryCol) {
+            $voucherData['excluded_category_id'] = ($categoryRule === 'exclude' && $request->filled('excluded_category_id'))
+                ? $request->excluded_category_id
+                : null;
         }
 
         Voucher::create($voucherData);
 
+        $jenisLabel = $discountType === 'shipping'
+            ? 'Voucher Gratis Ongkir "' . $code . '" (maks. Rp ' . number_format($validated['amount'], 0, ',', '.') . ')'
+            : 'Voucher Promo "' . $code . '"';
+        $limitLabel = $isUnlimited
+            ? 'tanpa batas pemakaian akun (maks. 1 voucher per checkout)'
+            : 'aturan 1x per Akun & 1x per Perangkat';
+
         return redirect()
             ->route('admin.vouchers')
-            ->with('success', 'Voucher Promo "' . $code . '" berhasil dibuat dengan aturan 1x per Akun & 1x per Perangkat!');
+            ->with('success', $jenisLabel . ' berhasil dibuat dengan ' . $limitLabel . '!');
     }
 
     /**
-     * Ambil data riwayat pemakaian voucher (JSON untuk modal).
+     * Ambil data riwayat pemakaian voucher (JSON untuk modal), termasuk rekap asal sumber (IG/FB/Web).
      */
     public function usages(Voucher $voucher)
     {
-        $usages = $voucher->usages()
+        $rawUsages = $voucher->usages()
             ->with(['user', 'order'])
             ->latest()
-            ->get()
-            ->map(function ($u) {
-                return [
-                    'id'               => $u->id,
-                    'order_id'         => $u->order_id,
-                    'order_number'     => $u->order?->order_number ?? ('#' . $u->order_id),
-                    'user_id'          => $u->user_id,
-                    'user_name'        => $u->user?->name ?? 'Pengguna Dihapus',
-                    'user_email'       => $u->user?->email ?? '—',
-                    'device_id'        => $u->device_id,
-                    'device_label'     => $u->device_label ?: 'Browser / Perangkat',
-                    'ip_address'       => $u->ip_address ?: '—',
-                    'discount_amount'  => $u->discount_amount,
-                    'formatted_amount' => 'Rp ' . number_format($u->discount_amount, 0, ',', '.'),
-                    'created_at_human' => $u->created_at?->translatedFormat('d M Y, H:i') ?? '—',
+            ->get();
+
+        $sourceSummaryMap = [];
+
+        $usages = $rawUsages->map(function ($u) use (&$sourceSummaryMap) {
+            $srcKey   = $u->traffic_source ?: 'unknown';
+            $srcLabel = $u->traffic_label ?: match ($srcKey) {
+                'instagram' => 'Instagram',
+                'facebook'  => 'Facebook',
+                'meta_ads'  => 'Meta Ads (IG/FB)',
+                'google'    => 'Google',
+                'tiktok'    => 'TikTok',
+                'whatsapp'  => 'WhatsApp',
+                'direct'    => 'Website Sendiri (Direct)',
+                default     => 'Belum Tercatat',
+            };
+
+            if (! isset($sourceSummaryMap[$srcKey])) {
+                $sourceSummaryMap[$srcKey] = [
+                    'source'          => $srcKey,
+                    'label'           => $srcLabel,
+                    'count'           => 0,
+                    'total_discount'  => 0,
                 ];
-            });
+            }
+            $sourceSummaryMap[$srcKey]['count']++;
+            $sourceSummaryMap[$srcKey]['total_discount'] += (int) $u->discount_amount;
+
+            return [
+                'id'               => $u->id,
+                'order_id'         => $u->order_id,
+                'order_number'     => $u->order?->order_number ?? ('#' . $u->order_id),
+                'user_id'          => $u->user_id,
+                'user_name'        => $u->user?->name ?? 'Pengguna Dihapus',
+                'user_email'       => $u->user?->email ?? '—',
+                'device_id'        => $u->device_id,
+                'device_label'     => $u->device_label ?: 'Browser / Perangkat',
+                'ip_address'       => $u->ip_address ?: '—',
+                'traffic_source'   => $srcKey,
+                'traffic_label'    => $srcLabel,
+                'traffic_campaign' => $u->traffic_campaign,
+                'discount_amount'  => $u->discount_amount,
+                'formatted_amount' => 'Rp ' . number_format($u->discount_amount, 0, ',', '.'),
+                'created_at_human' => $u->created_at?->translatedFormat('d M Y, H:i') ?? '—',
+            ];
+        });
+
+        uasort($sourceSummaryMap, fn ($a, $b) => $b['count'] <=> $a['count']);
+        $sourceSummary = array_values(array_map(function ($s) {
+            $s['formatted_total'] = 'Rp ' . number_format($s['total_discount'], 0, ',', '.');
+            return $s;
+        }, $sourceSummaryMap));
 
         return response()->json([
             'success' => true,
             'voucher' => [
                 'id'               => $voucher->id,
                 'code'             => $voucher->code,
+                'discount_type'    => $voucher->discount_type ?? 'fixed',
+                'is_free_shipping' => $voucher->isFreeShipping(),
+                'is_unlimited'     => $voucher->hasUnlimitedPerUser() && $voucher->hasUnlimitedPerDevice(),
                 'amount'           => $voucher->amount,
                 'formatted_amount' => $voucher->formatted_amount,
                 'used_count'       => $voucher->used_count,
                 'total_quota'      => $voucher->total_quota,
                 'quota_label'      => $voucher->total_quota ? ($voucher->used_count . ' / ' . $voucher->total_quota) : ($voucher->used_count . ' / Tanpa Batas'),
             ],
-            'usages'  => $usages,
+            'source_summary' => $sourceSummary,
+            'usages'         => $usages,
         ]);
     }
 

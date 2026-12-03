@@ -129,42 +129,71 @@
             </div>
         </div>
 
-        {{-- ── TAB 1: FORM VOUCHER PROMO (RECORD) ── --}}
+        {{-- ── TAB 1: FORM VOUCHER PROMO (RECORD / FREE ONGKIR) ── --}}
         <div x-show="formTab === 'promo'" class="p-6">
             <form action="{{ route('admin.vouchers.promo.store') }}" method="POST">
                 @csrf
 
-                {{-- Anti-Fraud Security Notice --}}
-                <div class="mb-5 bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-start gap-3">
-                    <div class="w-8 h-8 rounded-lg bg-orange-50 border border-orange-200 flex items-center justify-center text-orange-600 shrink-0 mt-0.5">
-                        <i class="fa-solid fa-shield-halved text-sm"></i>
+                {{-- Jenis Voucher & Info Aturan --}}
+                <div class="mb-5 grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                        <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-600 mb-2">
+                            Jenis Potongan Voucher
+                        </label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" @click="setPromoDiscountType('fixed')"
+                                :class="promoDiscountType === 'fixed' ? 'bg-slate-900 text-white border-slate-900 shadow-xs' : 'bg-white text-slate-700 border-slate-200 hover:border-orange-300'"
+                                class="border rounded-lg px-3 py-2.5 text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer">
+                                <i class="fa-solid fa-tag text-orange-400"></i>
+                                <span>Potongan Harga</span>
+                            </button>
+                            <button type="button" @click="setPromoDiscountType('shipping')"
+                                :class="promoDiscountType === 'shipping' ? 'bg-orange-500 text-white border-orange-500 shadow-xs' : 'bg-white text-slate-700 border-slate-200 hover:border-orange-300'"
+                                class="border rounded-lg px-3 py-2.5 text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer">
+                                <i class="fa-solid fa-truck-fast"></i>
+                                <span>Gratis Ongkir (Free Ongkir)</span>
+                            </button>
+                        </div>
+                        <input type="hidden" name="discount_type" :value="promoDiscountType">
                     </div>
-                    <div>
-                        <p class="text-xs font-bold text-slate-800">Proteksi Anti-Kecurangan (Anti-Fraud Device Lock) Aktif Otomatis:</p>
-                        <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                            Kode promo ini dapat digunakan oleh banyak pelanggan berbeda, namun sistem secara ketat membatasi maksimal <strong>1x penggunaan per Akun</strong> dan <strong>1x penggunaan per Perangkat Fisik (Device Fingerprint)</strong>. Pengguna yang membuat banyak akun di HP/Laptop yang sama akan otomatis terblokir.
-                        </p>
+
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-start gap-3">
+                        <div class="w-8 h-8 rounded-lg bg-orange-50 border border-orange-200 flex items-center justify-center text-orange-600 shrink-0 mt-0.5">
+                            <i class="fa-solid" :class="promoDiscountType === 'shipping' ? 'fa-truck-fast' : 'fa-shield-halved'"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs font-bold text-slate-800"
+                               x-text="promoDiscountType === 'shipping' ? 'Aturan Subsidi Gratis Ongkir:' : 'Proteksi Anti-Kecurangan (Anti-Fraud Device Lock):'"></p>
+                            <p class="text-xs text-slate-600 mt-0.5 leading-relaxed" x-show="promoDiscountType === 'shipping'">
+                                Memotong biaya pengiriman hingga batas nominal (misal <strong>Rp 30.000</strong>). Jika ongkir di atas Rp 30.000, pembeli membayar selisihnya. Sumber asal pemakaian (IG, FB, Website) tercatat otomatis.
+                            </p>
+                            <p class="text-xs text-slate-600 mt-0.5 leading-relaxed" x-show="promoDiscountType === 'fixed'">
+                                Memotong total harga produk di checkout. Anda dapat membatasi <strong>1x per Akun &amp; Perangkat</strong> atau membebaskan pemakaian ulang.
+                            </p>
+                        </div>
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {{-- Kode Promo --}}
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1.5">
-                            Kode Voucher Promo <span class="text-rose-500">*</span>
+                            Kode Voucher <span class="text-rose-500">*</span>
                         </label>
-                        <input type="text" name="code" value="{{ old('code', 'RECORD') }}" required maxlength="20"
-                            placeholder="Contoh: RECORD"
+                        <input type="text" name="code" x-model="promoCodeInput" required maxlength="20"
+                            placeholder="Contoh: RECORD, ONGKIRIG, ONGKIRFB"
                             class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm font-mono font-bold uppercase tracking-wider text-slate-900 focus:ring-1 focus:ring-orange-500 focus:border-orange-500 transition @error('code') border-rose-400 @enderror">
+                        <p class="text-[10px] text-slate-400 mt-1">Tips: Buat kode khusus per saluran (mis. <code class="text-slate-600 font-bold">ONGKIRIG</code>, <code class="text-slate-600 font-bold">ONGKIRFB</code>) atau 1 kode umum.</p>
                         @error('code')
                             <p class="text-rose-600 text-[11px] mt-1">{{ $message }}</p>
                         @enderror
                     </div>
 
-                    {{-- Nominal Diskon --}}
+                    {{-- Nominal Diskon / Maks Subsidi Ongkir --}}
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1.5">
-                            Nominal Potongan <span class="text-rose-500">*</span>
+                            <span x-text="promoDiscountType === 'shipping' ? 'Maksimal Gratis Ongkir' : 'Nominal Potongan Harga'"></span>
+                            <span class="text-rose-500">*</span>
                         </label>
                         <div class="relative flex rounded-lg">
                             <span class="inline-flex items-center px-3 bg-slate-100 border border-r-0 border-slate-300 rounded-l-lg text-xs font-bold text-slate-600">Rp</span>
@@ -172,16 +201,31 @@
                                    x-ref="displayPromoAmountInput"
                                    :value="displayPromoAmount"
                                    @input="formatPromoAmount($event.target.value)"
-                                   value="{{ old('amount') ? number_format((int)old('amount'), 0, ',', '.') : '50.000' }}"
-                                   placeholder="50.000"
+                                   placeholder="30.000"
                                    required
                                    autocomplete="off"
                                    class="w-full px-3 py-2.5 border border-slate-300 rounded-r-lg text-sm font-semibold text-slate-900 focus:ring-1 focus:ring-orange-500 focus:border-orange-500 transition @error('amount') border-rose-400 @enderror">
                         </div>
-                        <input type="hidden" name="amount" :value="rawPromoAmount" value="{{ old('amount', 50000) }}">
+                        <input type="hidden" name="amount" :value="rawPromoAmount">
+                        <p class="text-[10px] text-slate-400 mt-1" x-show="promoDiscountType === 'shipping'">
+                            Lewat dari nominal ini, pembeli membayar kelebihannya.
+                        </p>
                         @error('amount')
                             <p class="text-rose-600 text-[11px] mt-1">{{ $message }}</p>
                         @enderror
+                    </div>
+
+                    {{-- Batas Pemakaian Per Akun & Perangkat --}}
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1.5">
+                            Batas Pemakaian Per Akun
+                        </label>
+                        <select name="usage_limit_mode" x-model="promoUsageLimitMode"
+                            class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 focus:ring-1 focus:ring-orange-500 focus:border-orange-500 transition bg-white">
+                            <option value="once">1x per Akun &amp; 1x per Perangkat (Anti-Fraud)</option>
+                            <option value="unlimited">Tidak Terbatas (1 Checkout tetap maks. 1 Voucher)</option>
+                        </select>
+                        <p class="text-[10px] text-slate-400 mt-1">Pilih Tidak Terbatas jika pembeli boleh pakai lagi di pesanan berikutnya.</p>
                     </div>
 
                     {{-- Kuota Pemakaian --}}
@@ -191,7 +235,7 @@
                         </label>
                         <input type="number" name="total_quota" value="{{ old('total_quota') }}" min="1" placeholder="Kosongkan jika unlimited"
                             class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 focus:ring-1 focus:ring-orange-500 focus:border-orange-500 transition">
-                        <p class="text-[10px] text-slate-400 mt-1">Contoh: 100 orang pertama</p>
+                        <p class="text-[10px] text-slate-400 mt-1">Total kuota seluruh pemakaian toko.</p>
                     </div>
 
                     {{-- Kadaluarsa --}}
@@ -206,26 +250,51 @@
                         @enderror
                     </div>
 
-                    {{-- Target Kategori --}}
+                    {{-- Aturan Kategori Produk --}}
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1.5">
-                            Kategori Produk
+                            Aturan Kategori Produk
                         </label>
-                        <select name="category_id" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 focus:ring-1 focus:ring-orange-500 focus:border-orange-500 transition">
-                            <option value="">Semua Kategori (Universal)</option>
-                            @foreach($categories as $cat)
-                                <option value="{{ $cat->id }}" {{ old('category_id') == $cat->id ? 'selected' : '' }}>
-                                    {{ $cat->name }}
-                                </option>
-                            @endforeach
+                        <select name="category_rule" x-model="promoCategoryRule"
+                            class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 focus:ring-1 focus:ring-orange-500 focus:border-orange-500 transition bg-white">
+                            <option value="all">Semua Kategori (Universal)</option>
+                            <option value="exclude">Semua Kecuali Kategori Tertentu</option>
+                            <option value="only">Hanya Kategori Tertentu</option>
                         </select>
+
+                        <div x-show="promoCategoryRule === 'only'" x-cloak class="mt-2">
+                            <select name="category_id" class="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-xs text-slate-900 focus:ring-1 focus:ring-orange-500 focus:border-orange-500 transition bg-white">
+                                <option value="">-- Pilih Kategori Wajib --</option>
+                                @foreach($categories as $cat)
+                                    <option value="{{ $cat->id }}" {{ old('category_id') == $cat->id ? 'selected' : '' }}>
+                                        {{ $cat->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div x-show="promoCategoryRule === 'exclude'" x-cloak class="mt-2">
+                            <select name="excluded_category_id" x-model="promoExcludedCategoryId"
+                                class="w-full px-3.5 py-2 border border-amber-300 bg-amber-50/40 rounded-lg text-xs font-semibold text-slate-900 focus:ring-1 focus:ring-orange-500 focus:border-orange-500 transition">
+                                <option value="">-- Pilih Kategori yang Dikecualikan --</option>
+                                @foreach($categories as $cat)
+                                    <option value="{{ $cat->id }}" {{ old('excluded_category_id') == $cat->id ? 'selected' : '' }}>
+                                        Kecuali: {{ $cat->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            <p class="text-[10px] text-amber-700 mt-1 leading-snug">
+                                Kategori terpilih tidak mendapat promo jika dibeli sendirian, namun tetap boleh jika dicampur kategori lain.
+                            </p>
+                        </div>
                     </div>
                 </div>
 
-                <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between">
+                <div class="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
                     <div class="text-xs text-slate-500 flex items-center gap-1.5">
-                        <i class="fa-solid fa-lock text-slate-400 text-xs"></i>
-                        <span>Aturan terkunci otomatis: <strong>1x per Akun</strong> & <strong>1x per Perangkat</strong>.</span>
+                        <i class="fa-solid text-slate-400 text-xs" :class="promoUsageLimitMode === 'unlimited' ? 'fa-infinity' : 'fa-lock'"></i>
+                        <span x-show="promoUsageLimitMode === 'once'">Aturan aktif: <strong>1x per Akun</strong> &amp; <strong>1x per Perangkat</strong>.</span>
+                        <span x-show="promoUsageLimitMode === 'unlimited'" x-cloak>Aturan aktif: <strong>Bebas pakai ulang per akun</strong> (1 checkout maks. 1 voucher).</span>
                     </div>
 
                     <button type="submit"
@@ -454,7 +523,7 @@
 
                             {{-- Kode --}}
                             <td class="px-4 py-3.5">
-                                <div class="flex items-center gap-2">
+                                <div class="flex flex-wrap items-center gap-1.5">
                                     <span class="inline-flex items-center bg-slate-900 text-white font-mono font-bold text-xs px-2.5 py-1 rounded-md tracking-wider select-all shadow-2xs">
                                         {{ $v->code }}
                                     </span>
@@ -463,17 +532,30 @@
                                             <i class="fa-solid fa-shield-halved text-[8px]"></i> Promo
                                         </span>
                                     @endif
+                                    @if($v->isFreeShipping())
+                                        <span class="inline-flex items-center gap-1 bg-sky-100 text-sky-800 border border-sky-200 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded">
+                                            <i class="fa-solid fa-truck-fast text-[8px]"></i> Free Ongkir
+                                        </span>
+                                    @endif
                                 </div>
                             </td>
 
                             {{-- Nominal --}}
                             <td class="px-4 py-3.5">
                                 <span class="font-extrabold text-slate-900 text-xs">{{ $v->formatted_amount }}</span>
+                                @if($v->isFreeShipping())
+                                    <p class="text-[10px] text-sky-700 font-semibold mt-0.5">Maks. Subsidi Ongkir</p>
+                                @endif
                             </td>
 
                             {{-- Kategori --}}
                             <td class="px-4 py-3.5">
-                                @if($v->category)
+                                @if($v->excludedCategory)
+                                    <span class="inline-flex items-center gap-1 text-amber-800 font-semibold text-[11px] bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                                        <i class="fa-solid fa-ban text-[9px] text-amber-600"></i>
+                                        Kecuali: {{ $v->excludedCategory->name }}
+                                    </span>
+                                @elseif($v->category)
                                     <span class="inline-flex items-center gap-1 text-slate-700 font-semibold text-[11px] bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                                         <i class="fa-solid fa-layer-group text-[9px] text-slate-500"></i>
                                         {{ $v->category->name }}
@@ -551,7 +633,9 @@
                                             <i class="fa-solid fa-clock-rotate-left text-xs text-orange-500"></i>
                                             <span>Riwayat ({{ $v->used_count }})</span>
                                         </button>
-                                        <span class="text-[10px] text-slate-400">1x Device</span>
+                                        <span class="text-[10px] {{ ($v->hasUnlimitedPerUser() && $v->hasUnlimitedPerDevice()) ? 'text-emerald-700 font-bold' : 'text-slate-400' }}">
+                                            {{ ($v->hasUnlimitedPerUser() && $v->hasUnlimitedPerDevice()) ? 'Bebas Pakai' : '1x Device' }}
+                                        </span>
                                     </div>
                                 @elseif($v->is_used && $v->usedByUser)
                                     <div>
@@ -651,7 +735,9 @@
                                 <span class="text-orange-400 font-mono font-black tracking-wider text-base" x-text="currentVoucher.code"></span>
                             </h3>
                             <p class="text-xs text-slate-400 mt-0.5">
-                                Aturan: 1x Perangkat & 1x Akun • Terpakai: <span class="font-bold text-white" x-text="currentVoucher.quota_label"></span>
+                                <span x-text="currentVoucher.is_free_shipping ? 'Gratis Ongkir • ' : 'Potongan Harga • '"></span>
+                                <span x-text="currentVoucher.is_unlimited ? 'Bebas Pakai per Akun' : '1x Perangkat & 1x Akun'"></span>
+                                • Terpakai: <span class="font-bold text-white" x-text="currentVoucher.quota_label"></span>
                             </p>
                         </div>
                     </div>
@@ -661,7 +747,24 @@
                 </div>
 
                 {{-- Modal Body --}}
-                <div class="p-6">
+                <div class="p-6 space-y-4">
+                    {{-- Rekap Sumber Pemakaian (IG, FB, Website Sendiri, Google, dll) --}}
+                    <div x-show="!loadingUsages && sourceSummary.length > 0" class="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                        <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-2 flex items-center gap-1.5">
+                            <i class="fa-solid fa-compass text-orange-500"></i>
+                            <span>Rekap Asal Pemakaian Voucher (Dari Mana Pembeli Datang)</span>
+                        </p>
+                        <div class="flex flex-wrap gap-2">
+                            <template x-for="src in sourceSummary" :key="src.source">
+                                <div class="inline-flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs shadow-2xs">
+                                    <span class="font-bold text-slate-800" x-text="src.label"></span>
+                                    <span class="bg-orange-100 text-orange-800 font-black px-2 py-0.5 rounded text-[10px]" x-text="src.count + 'x'"></span>
+                                    <span class="text-[10px] text-slate-400 font-semibold" x-text="'(' + src.formatted_total + ')'"></span>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
                     <div x-show="loadingUsages" class="py-12 text-center text-slate-400">
                         <i class="fa-solid fa-circle-notch fa-spin text-2xl text-orange-500 mb-2.5"></i>
                         <p class="text-xs font-semibold text-slate-600">Memuat log pemakaian perangkat...</p>
@@ -679,9 +782,9 @@
                                 <tr>
                                     <th class="px-3.5 py-2.5">No. Order</th>
                                     <th class="px-3.5 py-2.5">Pelanggan</th>
+                                    <th class="px-3.5 py-2.5">Sumber Masuk</th>
                                     <th class="px-3.5 py-2.5">Perangkat (Device)</th>
-                                    <th class="px-3.5 py-2.5">Device Fingerprint</th>
-                                    <th class="px-3.5 py-2.5">IP & Waktu</th>
+                                    <th class="px-3.5 py-2.5">IP &amp; Waktu</th>
                                     <th class="px-3.5 py-2.5 text-right">Potongan</th>
                                 </tr>
                             </thead>
@@ -694,12 +797,26 @@
                                             <p class="text-[10px] text-slate-400" x-text="item.user_email"></p>
                                         </td>
                                         <td class="px-3.5 py-2.5">
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded font-bold text-[10px] border"
+                                                  :class="{
+                                                      'bg-rose-50 text-rose-700 border-rose-200': item.traffic_source === 'instagram',
+                                                      'bg-blue-50 text-blue-700 border-blue-200': item.traffic_source === 'facebook' || item.traffic_source === 'meta_ads',
+                                                      'bg-amber-50 text-amber-800 border-amber-200': item.traffic_source === 'google',
+                                                      'bg-emerald-50 text-emerald-700 border-emerald-200': item.traffic_source === 'direct',
+                                                      'bg-slate-100 text-slate-700 border-slate-200': item.traffic_source !== 'instagram' && item.traffic_source !== 'facebook' && item.traffic_source !== 'meta_ads' && item.traffic_source !== 'google' && item.traffic_source !== 'direct'
+                                                  }"
+                                                  x-text="item.traffic_label"></span>
+                                            <template x-if="item.traffic_campaign">
+                                                <p class="text-[10px] text-slate-400 mt-0.5 truncate max-w-[130px]" x-text="item.traffic_campaign"></p>
+                                            </template>
+                                        </td>
+                                        <td class="px-3.5 py-2.5">
                                             <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-medium text-[11px] border border-slate-200">
                                                 <i class="fa-solid fa-laptop text-[10px] text-orange-600"></i>
                                                 <span x-text="item.device_label"></span>
                                             </span>
+                                            <p class="font-mono text-[9px] text-slate-400 truncate max-w-[120px] mt-0.5" :title="item.device_id" x-text="item.device_id ? item.device_id.substring(0, 14) + '...' : '—'"></p>
                                         </td>
-                                        <td class="px-3.5 py-2.5 font-mono text-[10px] text-slate-400 truncate max-w-[120px]" :title="item.device_id" x-text="item.device_id ? item.device_id.substring(0, 16) + '...' : '—'"></td>
                                         <td class="px-3.5 py-2.5">
                                             <p class="font-mono text-slate-700 font-medium" x-text="item.ip_address"></p>
                                             <p class="text-[10px] text-slate-400" x-text="item.created_at_human"></p>
@@ -764,6 +881,11 @@
 function voucherManager() {
     return {
         formTab: 'promo',
+        promoDiscountType: '{{ old('discount_type', 'fixed') }}',
+        promoCodeInput: '{{ old('code', 'RECORD') }}',
+        promoUsageLimitMode: '{{ old('usage_limit_mode', 'once') }}',
+        promoCategoryRule: '{{ old('category_rule', 'all') }}',
+        promoExcludedCategoryId: '{{ old('excluded_category_id', '') }}',
         selectedVouchers: [],
         allVoucherIds: {{ Js::from($vouchers->pluck('id')->values()->all()) }},
         rawAmount: '{{ old('amount', 50000) }}',
@@ -772,11 +894,32 @@ function voucherManager() {
         displayPromoAmount: '',
         showUsagesModal: false,
         loadingUsages: false,
-        currentVoucher: { code: '', quota_label: '' },
+        currentVoucher: { code: '', quota_label: '', is_free_shipping: false, is_unlimited: false },
+        sourceSummary: [],
         currentUsages: [],
         init() {
             this.formatAmount(this.rawAmount);
             this.formatPromoAmount(this.rawPromoAmount);
+        },
+        setPromoDiscountType(type) {
+            this.promoDiscountType = type;
+            if (type === 'shipping') {
+                this.promoUsageLimitMode = 'unlimited';
+                if (this.rawPromoAmount === '50000' || this.rawPromoAmount === '') {
+                    this.formatPromoAmount('30000');
+                }
+                if (this.promoCodeInput === 'RECORD' || this.promoCodeInput === '') {
+                    this.promoCodeInput = 'FREEONGKIR';
+                }
+            } else {
+                this.promoUsageLimitMode = 'once';
+                if (this.rawPromoAmount === '30000') {
+                    this.formatPromoAmount('50000');
+                }
+                if (this.promoCodeInput === 'FREEONGKIR') {
+                    this.promoCodeInput = 'RECORD';
+                }
+            }
         },
         formatAmount(val) {
             let clean = String(val || '').replace(/\D/g, '');
@@ -807,13 +950,15 @@ function voucherManager() {
         async openUsagesModal(voucherId) {
             this.showUsagesModal = true;
             this.loadingUsages = true;
-            this.currentVoucher = { code: '...', quota_label: '...' };
+            this.currentVoucher = { code: '...', quota_label: '...', is_free_shipping: false, is_unlimited: false };
+            this.sourceSummary = [];
             this.currentUsages = [];
             try {
                 const res = await fetch('/admin/vouchers/' + voucherId + '/usages');
                 const data = await res.json();
                 if (data.success) {
                     this.currentVoucher = data.voucher;
+                    this.sourceSummary = data.source_summary || [];
                     this.currentUsages = data.usages;
                 }
             } catch (e) {
