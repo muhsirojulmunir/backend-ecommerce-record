@@ -290,11 +290,18 @@
                     </div>
                 </div>
 
-                <div class="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                    <div class="text-xs text-slate-500 flex items-center gap-1.5">
-                        <i class="fa-solid text-slate-400 text-xs" :class="promoUsageLimitMode === 'unlimited' ? 'fa-infinity' : 'fa-lock'"></i>
-                        <span x-show="promoUsageLimitMode === 'once'">Aturan aktif: <strong>1x per Akun</strong> &amp; <strong>1x per Perangkat</strong>.</span>
-                        <span x-show="promoUsageLimitMode === 'unlimited'" x-cloak>Aturan aktif: <strong>Bebas pakai ulang per akun</strong> (1 checkout maks. 1 voucher).</span>
+                <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                    <div class="space-y-1.5">
+                        <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                            <input type="checkbox" name="is_campaign" value="1" x-model="promoIsCampaign"
+                                class="w-4 h-4 rounded border-slate-300 text-orange-600 focus:ring-orange-500">
+                            <span class="text-xs font-bold text-slate-800">Tampilkan sebagai Promo Klaim di Katalog &amp; Halaman Produk</span>
+                        </label>
+                        <div class="text-xs text-slate-500 flex items-center gap-1.5">
+                            <i class="fa-solid text-slate-400 text-xs" :class="promoUsageLimitMode === 'unlimited' ? 'fa-infinity' : 'fa-lock'"></i>
+                            <span x-show="promoUsageLimitMode === 'once'">Aturan aktif: <strong>1x per Akun</strong> &amp; <strong>1x per Perangkat</strong>.</span>
+                            <span x-show="promoUsageLimitMode === 'unlimited'" x-cloak>Aturan aktif: <strong>Bebas pakai ulang per akun</strong> (1 checkout maks. 1 voucher).</span>
+                        </div>
                     </div>
 
                     <button type="submit"
@@ -537,6 +544,11 @@
                                             <i class="fa-solid fa-truck-fast text-[8px]"></i> Free Ongkir
                                         </span>
                                     @endif
+                                    @if($v->isPromo() && $v->is_campaign)
+                                        <span class="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 border border-emerald-200 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded">
+                                            <i class="fa-solid fa-bullhorn text-[8px]"></i> Tampil di Web
+                                        </span>
+                                    @endif
                                 </div>
                             </td>
 
@@ -627,12 +639,22 @@
                             {{-- Dipakai Oleh / Log Perangkat --}}
                             <td class="px-4 py-3.5">
                                 @if($v->isPromo())
-                                    <div class="flex items-center gap-2">
+                                    <div class="flex flex-wrap items-center gap-1.5">
                                         <button type="button" @click="openUsagesModal({{ $v->id }})"
                                             class="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-orange-50 text-slate-700 hover:text-orange-700 border border-slate-200 hover:border-orange-300 rounded-lg text-xs font-bold transition shadow-2xs cursor-pointer">
                                             <i class="fa-solid fa-clock-rotate-left text-xs text-orange-500"></i>
                                             <span>Riwayat ({{ $v->used_count }})</span>
                                         </button>
+                                        <form action="{{ route('admin.vouchers.toggle-campaign', $v->id) }}" method="POST" class="inline">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit"
+                                                title="{{ $v->is_campaign ? 'Klik untuk menyembunyikan dari halaman toko' : 'Klik untuk menampilkan tombol klaim di katalog & halaman sepatu' }}"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer {{ $v->is_campaign ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700' : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-orange-300 hover:text-orange-700' }}">
+                                                <i class="fa-solid fa-bullhorn text-[9px]"></i>
+                                                <span>{{ $v->is_campaign ? 'Kampanye Aktif' : 'Jadikan Kampanye' }}</span>
+                                            </button>
+                                        </form>
                                         <span class="text-[10px] {{ ($v->hasUnlimitedPerUser() && $v->hasUnlimitedPerDevice()) ? 'text-emerald-700 font-bold' : 'text-slate-400' }}">
                                             {{ ($v->hasUnlimitedPerUser() && $v->hasUnlimitedPerDevice()) ? 'Bebas Pakai' : '1x Device' }}
                                         </span>
@@ -884,6 +906,7 @@ function voucherManager() {
         promoDiscountType: '{{ old('discount_type', 'fixed') }}',
         promoCodeInput: '{{ old('code', 'RECORD') }}',
         promoUsageLimitMode: '{{ old('usage_limit_mode', 'once') }}',
+        promoIsCampaign: {{ old('is_campaign') ? 'true' : 'false' }},
         promoCategoryRule: '{{ old('category_rule', 'all') }}',
         promoExcludedCategoryId: '{{ old('excluded_category_id', '') }}',
         selectedVouchers: [],
@@ -905,6 +928,7 @@ function voucherManager() {
             this.promoDiscountType = type;
             if (type === 'shipping') {
                 this.promoUsageLimitMode = 'unlimited';
+                this.promoIsCampaign = true;
                 if (this.rawPromoAmount === '50000' || this.rawPromoAmount === '') {
                     this.formatPromoAmount('30000');
                 }
@@ -913,6 +937,7 @@ function voucherManager() {
                 }
             } else {
                 this.promoUsageLimitMode = 'once';
+                this.promoIsCampaign = false;
                 if (this.rawPromoAmount === '30000') {
                     this.formatPromoAmount('50000');
                 }

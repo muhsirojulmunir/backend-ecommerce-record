@@ -178,6 +178,7 @@ class AdminWebVoucherController extends Controller
         $validated = $request->validate([
             'code'                 => 'required|string|max:20|unique:vouchers,code',
             'discount_type'        => 'nullable|in:fixed,shipping',
+            'is_campaign'          => 'nullable|boolean',
             'amount'               => 'required|integer|min:1000',
             'total_quota'          => 'nullable|integer|min:1',
             'expires_at'           => 'nullable|date|after:today',
@@ -205,6 +206,8 @@ class AdminWebVoucherController extends Controller
         $hasCategoryCol         = Schema::hasColumn('vouchers', 'category_id');
         $hasDiscountTypeCol     = Schema::hasColumn('vouchers', 'discount_type');
         $hasExcludedCategoryCol = Schema::hasColumn('vouchers', 'excluded_category_id');
+        $hasCampaignCol         = Schema::hasColumn('vouchers', 'is_campaign');
+        $isCampaign             = $hasCampaignCol && $request->boolean('is_campaign');
 
         $batchPrefix = $discountType === 'shipping' ? 'FREE ONGKIR ' : 'PROMO ';
 
@@ -224,6 +227,12 @@ class AdminWebVoucherController extends Controller
 
         if ($hasDiscountTypeCol) {
             $voucherData['discount_type'] = $discountType;
+        }
+        if ($hasCampaignCol) {
+            if ($isCampaign) {
+                Voucher::where('is_campaign', true)->update(['is_campaign' => false]);
+            }
+            $voucherData['is_campaign'] = $isCampaign;
         }
         if ($hasCategoryCol) {
             $voucherData['category_id'] = ($categoryRule === 'only' && $request->filled('category_id'))
@@ -382,5 +391,32 @@ class AdminWebVoucherController extends Controller
         }
 
         return back()->with('error', 'Pilih voucher atau batch yang ingin dihapus.');
+    }
+
+    /**
+     * Aktifkan / nonaktifkan tampilan kampanye klaim di halaman produk & katalog.
+     */
+    public function toggleCampaign(Voucher $voucher)
+    {
+        if (! Schema::hasColumn('vouchers', 'is_campaign')) {
+            return back()->with('error', 'Kolom kampanye belum dimigrasi. Jalankan php artisan migrate.');
+        }
+
+        if (! $voucher->isPromo()) {
+            return back()->with('error', 'Hanya voucher promo yang bisa ditampilkan sebagai kampanye klaim di toko.');
+        }
+
+        $aktifkan = ! (bool) $voucher->is_campaign;
+
+        DB::transaction(function () use ($voucher, $aktifkan) {
+            if ($aktifkan) {
+                Voucher::where('id', '!=', $voucher->id)->where('is_campaign', true)->update(['is_campaign' => false]);
+            }
+            $voucher->update(['is_campaign' => $aktifkan]);
+        });
+
+        return back()->with('success', $aktifkan
+            ? "Voucher {$voucher->code} sekarang tampil sebagai Promo Klaim di halaman toko!"
+            : "Kampanye klaim untuk voucher {$voucher->code} dinonaktifkan.");
     }
 }

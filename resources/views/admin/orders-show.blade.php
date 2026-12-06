@@ -367,7 +367,7 @@
                         @if(($order->voucher_discount ?? 0) > 0)
                             <div class="flex justify-between text-gray-600">
                                 <span>
-                                    Potongan Voucher
+                                    {{ $order->voucher?->isFreeShipping() ? 'Subsidi Ongkir (Voucher)' : 'Potongan Voucher' }}
                                     @if($order->voucher)
                                         <span class="block text-[10px] text-emerald-600 font-mono font-bold">{{ $order->voucher->code }}</span>
                                     @endif
@@ -386,7 +386,7 @@
                         <div class="pt-2 space-y-2">
                             <div class="flex justify-between text-rose-600">
                                 <span>
-                                    Biaya Midtrans
+                                    Biaya Payment Gateway
                                     <span class="block text-[10px] text-gray-400 font-normal">
                                         {{ $jasaBiaya->labelBiaya((string) $order->payment_method) }}
                                     </span>
@@ -639,10 +639,14 @@
                         @endif
                     </div>
                 @else
-                    {{-- Status Pembayaran Otomatis Midtrans --}}
+                    {{-- Status Pembayaran Otomatis (Duitku / Gateway) --}}
+                    @php
+                        $viaDuitku = filled($order->duitku_reference) || filled($order->duitku_va_number) || filled($order->duitku_payment_url);
+                        $gatewayLabel = $viaDuitku ? 'Duitku' : 'Payment Gateway';
+                    @endphp
                     <div class="p-3.5 rounded-xl bg-gray-50 border border-gray-100 space-y-2">
                         <div class="flex justify-between items-center text-xs">
-                            <span class="text-gray-500 font-medium">Pembayaran (Midtrans)</span>
+                            <span class="text-gray-500 font-medium">Pembayaran ({{ $gatewayLabel }})</span>
                             @if($order->payment_status === 'paid')
                                 <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800 border border-emerald-200">
                                     ✓ Lunas Otomatis
@@ -671,9 +675,9 @@
                         @endif
                         <p class="text-[10px] text-gray-400 leading-tight">
                             @if($order->payment_status === 'paid')
-                                Pembayaran telah diverifikasi otomatis via Midtrans ({{ strtoupper($order->payment_method) }}).
+                                Pembayaran telah diverifikasi otomatis via {{ $gatewayLabel }} ({{ strtoupper($order->payment_method) }}).
                             @else
-                                Sistem secara otomatis menunggu konfirmasi pembayaran dari gateway Midtrans.
+                                Sistem secara otomatis menunggu konfirmasi pembayaran dari gateway {{ $gatewayLabel }}.
                             @endif
                         </p>
                     </div>
@@ -695,15 +699,29 @@
                         Klik 1 tombol di atas untuk request pickup kurir & generate resi AWB resmi otomatis.
                     </p>
                 @elseif($order->status === 'shipped')
-                    <div class="p-3.5 rounded-xl bg-sky-50 border border-sky-200 space-y-1">
-                        <div class="flex items-center gap-2 text-sky-900 font-bold text-xs">
-                            <i class="fa-solid fa-truck text-sky-600"></i>
-                            <span>Paket Dalam Pengiriman</span>
+                    @if($order->delivered_at)
+                        <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1.5">
+                            <div class="flex items-center gap-2 text-emerald-900 font-bold text-xs">
+                                <i class="fa-solid fa-box-open text-emerald-600"></i>
+                                <span>Paket Sudah Tiba Menurut Kurir</span>
+                            </div>
+                            <p class="text-[10px] text-emerald-800 leading-relaxed">
+                                Resi <strong>{{ $order->tracking_number }}</strong> tercatat sampai pada
+                                <strong>{{ $order->delivered_at->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB</strong>.
+                                Klik <strong>Lacak Paket</strong> di sebelah kiri untuk melihat foto bukti serah terima (POD) kurir. Status menunggu konfirmasi penerimaan dari pembeli.
+                            </p>
                         </div>
-                        <p class="text-[10px] text-sky-800 leading-tight">
-                            Resi resmi <strong>{{ $order->tracking_number }}</strong> aktif. Garis pelacakan di sebelah kiri otomatis terupdate saat kurir bergerak.
-                        </p>
-                    </div>
+                    @else
+                        <div class="p-3.5 rounded-xl bg-sky-50 border border-sky-200 space-y-1">
+                            <div class="flex items-center gap-2 text-sky-900 font-bold text-xs">
+                                <i class="fa-solid fa-truck text-sky-600"></i>
+                                <span>Paket Dalam Pengiriman</span>
+                            </div>
+                            <p class="text-[10px] text-sky-800 leading-tight">
+                                Resi resmi <strong>{{ $order->tracking_number }}</strong> aktif. Klik <strong>Lacak Paket</strong> di sebelah kiri untuk melihat posisi terbaru &amp; foto bukti sampai dari kurir.
+                            </p>
+                        </div>
+                    @endif
                 @elseif($order->status === 'completed')
                     <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
                         <div class="flex items-center gap-2 text-emerald-900 font-bold text-xs">

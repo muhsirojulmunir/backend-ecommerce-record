@@ -334,7 +334,7 @@ class AdminWebOrderController extends Controller
      */
     public function show(Request $request, $id)
     {
-        $order = Order::with(['user', 'items.product', 'items.productVariant'])
+        $order = Order::with(['user', 'voucher', 'items.product', 'items.productVariant'])
             ->where(function ($q) use ($id) {
                 if (is_numeric($id)) {
                     $q->where('id', $id)->orWhere('order_number', $id);
@@ -367,9 +367,16 @@ class AdminWebOrderController extends Controller
             $order->refresh();
         }
 
-        // Mode cetak resi: tampilkan halaman print tanpa layout admin
+        // Mode cetak resi: utamakan label PDF resmi dari Biteship jika tersedia,
+        // fallback ke label barcode resmi resi bila API label tidak tersedia di paket akun Biteship.
         if ($request->boolean('print')) {
-            return view('admin.partials.order-print', compact('order'));
+            $biteshipLabel = $this->fetchBiteshipLabelUrl($order);
+            if (! empty($biteshipLabel['url'])) {
+                return redirect()->away($biteshipLabel['url']);
+            }
+
+            $biteshipLabelNotice = $biteshipLabel['notice'] ?? null;
+            return view('admin.partials.order-print', compact('order', 'biteshipLabelNotice'));
         }
 
         return view('admin.orders-show', compact('order'));
@@ -707,7 +714,10 @@ class AdminWebOrderController extends Controller
 
             // Coba setiap kurir fallback sampai berhasil
             foreach ($courierFallbacks as $courier) {
-                $curType = in_array($courier, ['gojek', 'grab', 'lalamove', 'borzo']) ? 'instant' : 'reg';
+                $isCourierInstant = in_array($courier, ['gojek', 'grab', 'lalamove', 'borzo'], true);
+                $curType = $courier === $primaryCourier
+                    ? ($jenisLayanan ?: ($isCourierInstant ? 'instant' : 'reg'))
+                    : ($isCourierInstant ? 'instant' : 'reg');
                 $payload = array_merge($basePayload, [
                     'courier_company' => $courier,
                     'courier_type'    => $curType,
@@ -773,6 +783,12 @@ class AdminWebOrderController extends Controller
                      */
                     $order->shipping_routing_code = $data['courier']['routing_code'] ?? null;
                     $order->biteship_order_id     = $data['id'] ?? null;
+
+                    $actualFee = (int) round((float) ($data['price'] ?? $data['courier']['shipment_fee'] ?? 0));
+                    if ($actualFee > 0) {
+                        $order->shipping_actual_cost   = $actualFee;
+                        $order->shipping_markup_profit = max(0, (int) round((float) $order->shipping_cost) - $actualFee);
+                    }
 
                     $jasaAsuransi->periksaPremi($order, $premi, $nilaiDiasuransikan);
 
@@ -963,7 +979,23 @@ class AdminWebOrderController extends Controller
             return redirect()->back()->with('error', 'Tidak ada pesanan lunas yang dipilih untuk dicetak resinya.');
         }
 
-        return view('admin.partials.order-bulk-print', compact('orders'));
+        // Jika hanya 1 pesanan dan punya label resmi PDF Biteship, langsung buka PDF Biteship.
+        if ($orders->count() === 1) {
+            $single = $orders->first();
+            $biteshipLabel = $this->fetchBiteshipLabelUrl($single);
+            if (! empty($biteshipLabel['url'])) {
+                return redirect()->away($biteshipLabel['url']);
+            }
+        }
+
+        $bulkLabel = $this->fetchBiteshipBulkLabelUrl($orders);
+        if (! empty($bulkLabel['url'])) {
+            return redirect()->away($bulkLabel['url']);
+        }
+
+        $biteshipLabelNotice = $bulkLabel['notice'] ?? null;
+
+        return view('admin.partials.order-bulk-print', compact('orders', 'biteshipLabelNotice'));
     }
 
     /**
@@ -1173,5 +1205,127 @@ class AdminWebOrderController extends Controller
                 $this->scopeCargo($sub);
             });
         });
+    }
+
+    /**
+     * Ambil URL label PDF resmi dari Biteship Shipping Labels API (jika paket Biteship mendukung).
+     *
+     * @return array{url: ?string, notice: ?string}
+     */
+    private function fetchBiteshipLabelUrl(Order $order): array
+    {
+        if (blank($order->biteship_order_id)) {
+            return [
+                'url'    => null,
+                'notice' => 'Pesanan ini belum memiliki ID Order Biteship (masih resi manual atau belum dipanggil kurir), menampilkan label barcode resi internal.',
+            ];
+        }
+
+        $apiKey = config('biteship.api_key', env('BITESHIP_API_KEY'));
+        if (blank($apiKey)) {
+            return ['url' => null, 'notice' => 'Kunci API Biteship belum diisi; menampilkan label barcode internal.'];
+        }
+
+        $cacheKey = 'biteship_label_url_' . $order->biteship_order_id;
+        if ($cachedUrl = \Illuminate\Support\Facades\Cache::get($cacheKey)) {
+            return ['url' => $cachedUrl, 'notice' => null];
+        }
+
+        $baseUrl = rtrim((string) config('biteship.api_url', env('BITESHIP_API_URL', 'https://api.biteship.com/v1')), '/');
+
+        try {
+            $res = \Illuminate\Support\Facades\Http::timeout(10)
+                ->withHeaders(['Authorization' => 'Bearer ' . $apiKey])
+                ->get($baseUrl . '/orders/' . urlencode($order->biteship_order_id) . '/shipping_labels', [
+                    'paper_size'      => '10x15cm',
+                    'insurance_shown' => 'true',
+                    'items_shown'     => 'true',
+                ]);
+
+            $body = $res->json() ?? [];
+            $fileUrl = $body['file_url'] ?? $body['data']['file_url'] ?? $body['url'] ?? null;
+
+            if ($res->successful() && filled($fileUrl)) {
+                \Illuminate\Support\Facades\Cache::put($cacheKey, $fileUrl, now()->addMinutes(30));
+                return ['url' => $fileUrl, 'notice' => null];
+            }
+
+            $errMsg = (string) ($body['error'] ?? $body['message'] ?? '');
+            \Illuminate\Support\Facades\Log::info('Biteship single label API fallback ke template internal', [
+                'order'   => $order->order_number,
+                'status'  => $res->status(),
+                'message' => $errMsg,
+            ]);
+
+            return [
+                'url'    => null,
+                'notice' => 'Label PDF otomatis Biteship tidak tersedia dari API (' . ($errMsg ?: 'butuh paket Biteship Grow+ atau cetak dari dasbor Biteship') . '), menampilkan label barcode resi resmi Biteship.',
+            ];
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Biteship label API gagal: ' . $e->getMessage());
+            return ['url' => null, 'notice' => 'Gagal mengambil PDF label Biteship; menampilkan label barcode resi resmi.'];
+        }
+    }
+
+    /**
+     * Ambil URL label PDF massal resmi dari Biteship Bulk Shipping Labels API.
+     *
+     * @return array{url: ?string, notice: ?string}
+     */
+    private function fetchBiteshipBulkLabelUrl($orders): array
+    {
+        $biteshipIds = $orders->pluck('biteship_order_id')->filter()->values()->all();
+        if (empty($biteshipIds) || count($biteshipIds) !== $orders->count()) {
+            return [
+                'url'    => null,
+                'notice' => 'Sebagian atau seluruh pesanan belum memiliki ID Order Biteship; menampilkan label barcode resi internal.',
+            ];
+        }
+
+        $apiKey = config('biteship.api_key', env('BITESHIP_API_KEY'));
+        if (blank($apiKey)) {
+            return ['url' => null, 'notice' => null];
+        }
+
+        $baseUrl = rtrim((string) config('biteship.api_url', env('BITESHIP_API_URL', 'https://api.biteship.com/v1')), '/');
+
+        try {
+            $res = \Illuminate\Support\Facades\Http::timeout(10)
+                ->withHeaders(['Authorization' => 'Bearer ' . $apiKey])
+                ->post($baseUrl . '/bulk_shipping_labels', [
+                    'order_ids'  => array_slice($biteshipIds, 0, 50),
+                    'paper_size' => '10x15cm',
+                ]);
+
+            $body = $res->json() ?? [];
+            $directUrl = $body['file_url'] ?? $body['data']['file_url'] ?? null;
+            if ($res->successful() && filled($directUrl)) {
+                return ['url' => $directUrl, 'notice' => null];
+            }
+
+            $bulkId = $body['id'] ?? $body['data']['id'] ?? null;
+            if ($res->successful() && filled($bulkId)) {
+                for ($i = 0; $i < 2; $i++) {
+                    usleep(500_000);
+                    $poll = \Illuminate\Support\Facades\Http::timeout(8)
+                        ->withHeaders(['Authorization' => 'Bearer ' . $apiKey])
+                        ->get($baseUrl . '/bulk_shipping_labels/' . urlencode((string) $bulkId));
+                    $pollBody = $poll->json() ?? [];
+                    $fileUrl  = $pollBody['file_url'] ?? $pollBody['data']['file_url'] ?? null;
+                    if ($poll->successful() && filled($fileUrl)) {
+                        return ['url' => $fileUrl, 'notice' => null];
+                    }
+                }
+            }
+
+            $errMsg = (string) ($body['error'] ?? $body['message'] ?? '');
+            return [
+                'url'    => null,
+                'notice' => 'Label PDF massal Biteship belum tersedia dari API (' . ($errMsg ?: 'butuh paket Biteship Grow+') . '), menampilkan label barcode resi resmi.',
+            ];
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Biteship bulk label API gagal: ' . $e->getMessage());
+            return ['url' => null, 'notice' => null];
+        }
     }
 }

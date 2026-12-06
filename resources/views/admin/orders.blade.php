@@ -428,7 +428,9 @@
                                     @endif
                                 </p>
                                 <p class="text-[10px] text-gray-400 mt-1 leading-tight">
-                                    @if($order->status === 'shipped')
+                                    @if($order->status === 'shipped' && $order->delivered_at)
+                                        <span class="text-emerald-600 font-bold">Sudah sampai kurir ({{ $order->delivered_at->timezone('Asia/Jakarta')->format('d/m H:i') }}) — menunggu konfirmasi pembeli</span>
+                                    @elseif($order->status === 'shipped')
                                         Paket dalam perjalanan kurir
                                     @elseif($order->status === 'cancelled')
                                         Pesanan telah dibatalkan

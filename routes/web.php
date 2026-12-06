@@ -133,6 +133,7 @@ Route::prefix('admin')->group(function () {
             Route::get('/', [AdminWebVoucherController::class, 'index'])->name('admin.vouchers');
             Route::post('/generate', [AdminWebVoucherController::class, 'generate'])->name('admin.vouchers.generate');
             Route::post('/promo', [AdminWebVoucherController::class, 'storePromo'])->name('admin.vouchers.promo.store');
+            Route::patch('/{voucher}/toggle-campaign', [AdminWebVoucherController::class, 'toggleCampaign'])->name('admin.vouchers.toggle-campaign');
             Route::get('/{voucher}/usages', [AdminWebVoucherController::class, 'usages'])->name('admin.vouchers.usages');
             Route::get('/print', [AdminWebVoucherController::class, 'print'])->name('admin.vouchers.print');
             Route::delete('/destroy', [AdminWebVoucherController::class, 'destroy'])->name('admin.vouchers.destroy');

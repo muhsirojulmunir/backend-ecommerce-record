@@ -263,18 +263,28 @@
 <body>
 
     {{-- Top Action Bar (tidak ikut diprint) --}}
-    <div class="no-print-bar">
-        <div>
-            <strong style="font-size: 12px;">Label Resi Shopee Style (A6 Thermal)</strong>
+    <div class="no-print-bar" style="flex-direction: column; align-items: stretch; gap: 8px;">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <strong style="font-size: 12px;">Label Resi Pengiriman (A6 Thermal)</strong>
+                @if(!empty($order->biteship_order_id))
+                    <span style="display:block; font-size:10px; color:#9CA3AF;">Biteship Order ID: {{ $order->biteship_order_id }}</span>
+                @endif
+            </div>
+            <div style="display: flex; gap: 6px;">
+                <button onclick="window.print()" style="background:#EE4D2D; color:#fff; border:none; padding:6px 14px; font-weight:bold; border-radius:4px; cursor:pointer; font-size:11px;">
+                    🖨️ Cetak A6
+                </button>
+                <button onclick="window.close()" style="background:#374151; color:#fff; border:none; padding:6px 12px; font-weight:bold; border-radius:4px; cursor:pointer; font-size:11px;">
+                    Tutup
+                </button>
+            </div>
         </div>
-        <div style="display: flex; gap: 6px;">
-            <button onclick="window.print()" style="background:#EE4D2D; color:#fff; border:none; padding:6px 14px; font-weight:bold; border-radius:4px; cursor:pointer; font-size:11px;">
-                🖨️ Cetak A6
-            </button>
-            <button onclick="window.close()" style="background:#374151; color:#fff; border:none; padding:6px 12px; font-weight:bold; border-radius:4px; cursor:pointer; font-size:11px;">
-                Tutup
-            </button>
-        </div>
+        @if(!empty($biteshipLabelNotice))
+            <div style="font-size: 10px; color: #FCD34D; background: #1F2937; padding: 6px 8px; border-radius: 4px; line-height: 1.4;">
+                ℹ️ {{ $biteshipLabelNotice }}
+            </div>
+        @endif
     </div>
 
     @php

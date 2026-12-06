@@ -20,7 +20,7 @@ class TransactionFeeService
 
         return match(true) {
             // ─── Virtual Account (flat Rp 4.000 + PPN 11% = Rp 4.440) ─────────────
-            in_array($method, ['bca_va', 'bni_va', 'bri_va', 'mandiri_va', 'permata_va', 'cimb_va', 'other_va'])
+            in_array($method, ['bca_va', 'bni_va', 'bri_va', 'mandiri_va', 'permata_va', 'cimb_va', 'other_va', 'bni', 'bri', 'mandiri', 'bsi', 'permata', 'cimb', 'maybank', 'atm_bersama', 'bca', 'i1', 'br', 'ag', 'm2', 'bv', 'sa', 'bt', 'b1', 'va', 'a1', 'bc', 'nc', 'dm', 's1'])
                 => 4_440,
 
             // Fallback: payment_method mengandung kata 'va' atau 'transfer'
@@ -32,7 +32,7 @@ class TransactionFeeService
                 => (int) floor($grandTotal * 0.0222),
 
             // ─── QRIS (0.7% + PPN 11% = 0.777%) ─────────────────────────────────
-            $method === 'qris'
+            in_array($method, ['qris', 'qr', 'sp'])
                 => (int) floor($grandTotal * 0.00777),
 
             // ─── Kartu Kredit (2.9% + PPN 11% = 3.219%) ─────────────────────────
@@ -40,7 +40,7 @@ class TransactionFeeService
                 => (int) floor($grandTotal * 0.03219),
 
             // ─── Gerai (flat Rp 5.000 + PPN 11% = Rp 5.550) ─────────────────────
-            in_array($method, ['indomaret', 'alfamart', 'alfamidi'])
+            in_array($method, ['indomaret', 'alfamart', 'alfamidi', 'ft', 'ir'])
                 => 5_550,
 
             // ─── Akulaku / Cicilan (3% + PPN 11% = 3.33%) ───────────────────────
@@ -153,7 +153,7 @@ class TransactionFeeService
             return 'E-Wallet 2% + PPN 11% = 2.22%';
         }
 
-        if ($method === 'qris') {
+        if (in_array($method, ['qris', 'qr', 'sp'])) {
             return 'QRIS 0.7% + PPN 11% = 0.777%';
         }
 
@@ -161,7 +161,7 @@ class TransactionFeeService
             return 'Kartu Kredit 2.9% + PPN 11% = 3.219%';
         }
 
-        if (in_array($method, ['indomaret', 'alfamart', 'alfamidi'])) {
+        if (in_array($method, ['indomaret', 'alfamart', 'alfamidi', 'ft', 'ir'])) {
             return 'Gerai Rp 5.000 + PPN 11% = Rp 5.550';
         }
 
