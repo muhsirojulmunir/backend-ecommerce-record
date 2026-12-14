@@ -92,6 +92,8 @@ Route::prefix('admin')->group(function () {
             Route::match(['PUT', 'POST'], '/{id}', [AdminWebProductController::class, 'update'])->name('admin.products.update');
             Route::patch('/{id}/unggulan', [AdminWebProductController::class, 'toggleFeatured'])
                 ->whereNumber('id')->name('admin.products.toggle-featured');
+            Route::patch('/{id}/trust-popup', [AdminWebProductController::class, 'toggleTrustPopup'])
+                ->whereNumber('id')->name('admin.products.toggle-trust-popup');
 
             // Ubah stok satu varian langsung dari daftar produk, tanpa
             // membuka borang ubah produk.

@@ -186,6 +186,32 @@ class AdminWebProductController extends Controller
             : 'Produk dikeluarkan dari Our Collection. Sisa ' . $jumlah . ' produk.');
     }
 
+    public function toggleTrustPopup($id)
+    {
+        $produk = \App\Models\Product::findOrFail($id);
+        $setting = \App\Models\WebsiteSetting::where('key', 'trust_popup_product_ids')->first();
+        $ids = array_values(array_unique(array_map('intval', json_decode($setting?->value ?? '[]', true) ?: [])));
+
+        $added = ! in_array((int) $produk->id, $ids, true);
+        $ids = $added
+            ? array_merge($ids, [(int) $produk->id])
+            : array_values(array_diff($ids, [(int) $produk->id]));
+
+        \App\Models\WebsiteSetting::updateOrCreate(
+            ['key' => 'trust_popup_product_ids'],
+            [
+                'value' => json_encode($ids),
+                'type'  => 'json',
+                'group' => 'appearance',
+                'label' => 'Produk Pop-up Trust',
+            ]
+        );
+
+        return back()->with('success', $added
+            ? 'Produk ditambahkan ke Pop-up Trust. Sekarang ada ' . count($ids) . ' produk.'
+            : 'Produk dikeluarkan dari Pop-up Trust. Sisa ' . count($ids) . ' produk.');
+    }
+
     public function destroy($id)
     {
         try {

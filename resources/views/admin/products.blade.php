@@ -10,6 +10,10 @@
         $jumlahUnggulan = \App\Models\Product::where('is_featured', true)
             ->where('status', 'active')->count();
         $idealUnggulan  = 8;
+        $trustPopupIds  = array_map('intval', json_decode(
+            \App\Models\WebsiteSetting::where('key', 'trust_popup_product_ids')->value('value') ?? '[]',
+            true
+        ) ?: []);
     @endphp
 
     <div class="space-y-6">
@@ -94,6 +98,7 @@
                             <th class="px-6 py-4">Stok</th>
                             <th class="px-6 py-4">Status</th>
                             <th class="px-6 py-4 text-center">Our Collection</th>
+                            <th class="px-6 py-4 text-center">Pop-up Trust</th>
                             <th class="px-6 py-4 text-right">Aksi</th>
                         </tr>
                     </thead>
@@ -195,6 +200,25 @@
                                                         : 'bg-gray-50 text-gray-400 border-gray-200 hover:bg-gray-100 hover:text-gray-600' }}">
                                             <i class="fa-{{ $product->is_featured ? 'solid' : 'regular' }} fa-star"></i>
                                             <span>{{ $product->is_featured ? 'Tampil' : 'Tidak' }}</span>
+                                        </button>
+                                    </form>
+                                </td>
+
+                                {{-- Sakelar Pop-up Trust (Ramayana & Harga Web). --}}
+                                @php $inTrustPopup = in_array((int) $product->id, $trustPopupIds, true); @endphp
+                                <td class="px-6 py-4 text-center">
+                                    <form action="{{ route('admin.products.toggle-trust-popup', $product->id) }}"
+                                          method="POST" class="inline">
+                                        @csrf
+                                        @method('PATCH')
+                                        <button type="submit"
+                                                title="{{ $inTrustPopup ? 'Keluarkan dari Pop-up Trust' : 'Tampilkan di Pop-up Trust' }}"
+                                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition
+                                                    {{ $inTrustPopup
+                                                        ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+                                                        : 'bg-gray-50 text-gray-400 border-gray-200 hover:bg-gray-100 hover:text-gray-600' }}">
+                                            <i class="fa-solid fa-bullhorn"></i>
+                                            <span>{{ $inTrustPopup ? 'Tampil' : 'Tidak' }}</span>
                                         </button>
                                     </form>
                                 </td>
