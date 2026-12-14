@@ -1065,14 +1065,73 @@
 
     function getColorHexFromName(name) {
         let n = name.toLowerCase();
-        if (n.includes('hitam')) return '#000000';
-        if (n.includes('putih')) return '#FFFFFF';
-        if (n.includes('merah')) return '#EF4444';
-        if (n.includes('biru'))  return '#3B82F6';
-        if (n.includes('hijau')) return '#10B981';
-        if (n.includes('kuning'))return '#F59E0B';
-        if (n.includes('pink'))  return '#EC4899';
+        if (n.includes('hitam') || n.includes('black'))     return '#1E293B';
+        if (n.includes('putih') || n.includes('white'))     return '#F8FAFC';
+        if (n.includes('maroon') || n.includes('burgundy')) return '#7F1D1D';
+        if (n.includes('merah') || n.includes('red'))       return '#EF4444';
+        if (n.includes('navy'))                             return '#1E3A8A';
+        if (n.includes('biru') || n.includes('blue'))       return '#3B82F6';
+        if (n.includes('abu') || n.includes('grey') || n.includes('gray')) return '#64748B';
+        if (n.includes('coklat') || n.includes('brown'))    return '#78350F';
+        if (n.includes('hijau') || n.includes('green'))     return '#10B981';
+        if (n.includes('kuning') || n.includes('yellow'))   return '#F59E0B';
+        if (n.includes('pink'))                             return '#EC4899';
+        if (n.includes('cream') || n.includes('beige') || n.includes('khaki') || n.includes('mocca')) return '#E7DCC8';
+        if (n.includes('ungu') || n.includes('purple'))     return '#7E22CE';
+        if (n.includes('orange') || n.includes('oranye'))   return '#EA580C';
         return '#CCCCCC';
+    }
+
+    function escapeAttr(val) {
+        return String(val ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function syncV1OptionsFromVariants() {
+        let uniqueColors = [...new Set(variants.map(v => (v.color || '').trim()).filter(Boolean))];
+        if (uniqueColors.length > 0) {
+            v1Options = uniqueColors;
+            renderV1Inputs();
+        }
+    }
+
+    function updateVariantColorHex(idx, hex) {
+        if (!variants[idx]) return;
+        const targetColor = (variants[idx].color || '').trim();
+        variants[idx].color_hex = hex;
+        variants.forEach((v) => {
+            if ((v.color || '').trim() === targetColor) {
+                v.color_hex = hex;
+            }
+        });
+        renderVariantsTable();
+    }
+
+    function updateVariantColorName(idx, rawName) {
+        if (!variants[idx]) return;
+        const oldColor = (variants[idx].color || '').trim();
+        const newName  = String(rawName || '').trim() || oldColor || 'Default';
+        if (newName === oldColor) return;
+
+        variants[idx].color = newName;
+        if (!variants[idx].color_hex || variants[idx].color_hex.toUpperCase() === '#CCCCCC') {
+            variants[idx].color_hex = getColorHexFromName(newName);
+        }
+
+        // Pindahkan pratinjau foto warna jika warna lama tidak lagi dipakai baris lain
+        const stillHasOld = variants.some(v => (v.color || '').trim() === oldColor);
+        if (!stillHasOld) {
+            if (fotoWarnaTersimpan[oldColor] && !fotoWarnaTersimpan[newName]) {
+                fotoWarnaTersimpan[newName] = fotoWarnaTersimpan[oldColor];
+                delete fotoWarnaTersimpan[oldColor];
+            }
+            if (pratinjauWarna[oldColor] && !pratinjauWarna[newName]) {
+                pratinjauWarna[newName] = pratinjauWarna[oldColor];
+                delete pratinjauWarna[oldColor];
+            }
+        }
+
+        syncV1OptionsFromVariants();
+        renderVariantsTable();
     }
 
     function generateSKU(color, size) {
@@ -1153,13 +1212,17 @@
             let tr = document.createElement('tr');
             tr.className = 'hover:bg-slate-50/50 transition border-b border-gray-100';
             tr.innerHTML = `
-                <!-- Read-only: Warna -->
+                <!-- Editable: Warna & Color Picker -->
                 <td class="px-4 py-3">
-                    <input type="hidden" name="variants[${idx}][color_hex]" value="${item.color_hex || '#cccccc'}">
-                    <input type="hidden" name="variants[${idx}][color]" value="${item.color}">
                     <div class="flex items-center gap-2">
-                        <span class="w-5 h-5 rounded-full border border-gray-200 inline-block flex-shrink-0" style="background:${item.color_hex || '#cccccc'}"></span>
-                        <span class="font-semibold text-gray-700 text-xs">${item.color}</span>
+                        <input type="color" name="variants[${idx}][color_hex]" value="${item.color_hex || '#cccccc'}"
+                               onchange="updateVariantColorHex(${idx}, this.value)"
+                               title="Klik untuk ubah kode warna"
+                               class="w-7 h-7 p-0.5 rounded-full border border-gray-300 bg-white cursor-pointer flex-shrink-0">
+                        <input type="text" name="variants[${idx}][color]" value="${escapeAttr(item.color)}" required
+                               onchange="updateVariantColorName(${idx}, this.value)"
+                               placeholder="Nama warna"
+                               class="px-2.5 py-1.5 border border-gray-200 rounded-lg w-32 text-xs font-semibold text-gray-800 focus:ring-1 focus:ring-orange-400 focus:outline-none">
                     </div>
                 </td>
                 <!-- Read-only: Ukuran -->
