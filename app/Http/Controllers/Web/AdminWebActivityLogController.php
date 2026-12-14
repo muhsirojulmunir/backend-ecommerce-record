@@ -499,6 +499,12 @@ class AdminWebActivityLogController extends Controller
             ];
         }
 
+        $popupRows = DB::table('activity_log')
+            ->where('log_name', 'trust_popup')
+            ->selectRaw('event, COUNT(*) as total')
+            ->groupBy('event')
+            ->pluck('total', 'event');
+
         return [
             'login' => [
                 'total'    => $totalLogin,
@@ -521,6 +527,12 @@ class AdminWebActivityLogController extends Controller
             'dwell_sections'    => $dwellSections,
             'dwell_total_secs'  => $totalDwellSecs,
             'dwell_comparison'  => $this->buildDwellComparison($dwellPeriod, $dwellFrom, $dwellTo, $request),
+            'trust_popup'       => [
+                'shopee'       => (int) ($popupRows['shopee'] ?? 0),
+                'tiktok'       => (int) ($popupRows['tiktok'] ?? 0),
+                'continue_web' => (int) ($popupRows['continue_web'] ?? 0),
+                'product'      => (int) ($popupRows['product'] ?? 0),
+            ],
         ];
     }
 

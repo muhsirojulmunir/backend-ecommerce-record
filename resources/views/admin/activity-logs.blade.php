@@ -171,6 +171,38 @@
                     @endforelse
                 </div>
             </div>
+            {{-- Card Pop-up Trust: Ringkasan Klik Shopee, TikTok & Lanjut Belanja Web --}}
+            @php $tp = $analytics['trust_popup'] ?? []; @endphp
+            <div class="md:col-span-2 lg:col-span-4 bg-white rounded-2xl p-4 shadow-sm border border-blue-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <span class="w-9 h-9 rounded-xl bg-blue-50 text-[#1B3A6B] flex items-center justify-center text-sm border border-blue-200/60 shrink-0">
+                        <i class="fa-solid fa-bullhorn"></i>
+                    </span>
+                    <div>
+                        <p class="text-xs font-extrabold text-gray-800">Interaksi Pop-up Trust (Ramayana &amp; Harga Web)</p>
+                        <p class="text-[11px] text-gray-400">Total klik tombol dari pengunjung sejak fitur aktif</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">
+                        <i class="fa-solid fa-cart-shopping text-emerald-600"></i>
+                        Lanjut Belanja Web: <span class="font-black">{{ number_format($tp['continue_web'] ?? 0) }}</span>
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-50 border border-orange-200 text-xs font-bold text-orange-800">
+                        <i class="fa-solid fa-bag-shopping text-orange-600"></i>
+                        Klik Shopee: <span class="font-black">{{ number_format($tp['shopee'] ?? 0) }}</span>
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800">
+                        <i class="fa-brands fa-tiktok"></i>
+                        Klik TikTok Shop: <span class="font-black">{{ number_format($tp['tiktok'] ?? 0) }}</span>
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs font-bold text-blue-800">
+                        <i class="fa-solid fa-shoe-prints text-blue-600"></i>
+                        Klik Produk: <span class="font-black">{{ number_format($tp['product'] ?? 0) }}</span>
+                    </span>
+                </div>
+            </div>
+
             {{-- Card 5 - Full Width: Dwell Time Seksi Website (Collapsible & Compact) --}}
             @php
                 $topDwell = !empty($analytics['dwell_sections']) ? $analytics['dwell_sections'][0] : null;
