@@ -1094,16 +1094,53 @@
         }
     }
 
-    function updateVariantColorHex(idx, hex) {
+    function parseColorHexList(raw) {
+        const list = String(raw || '').split(',').map(s => s.trim()).filter(s => /^#[0-9a-fA-F]{6}$/.test(s)).slice(0, 3);
+        return list.length > 0 ? list : ['#CCCCCC'];
+    }
+
+    function getSwatchCss(raw) {
+        const list = parseColorHexList(raw);
+        if (list.length === 1) return list[0];
+        if (list.length === 2) return `linear-gradient(135deg, ${list[0]} 50%, ${list[1]} 50%)`;
+        return `linear-gradient(135deg, ${list[0]} 0% 33.33%, ${list[1]} 33.33% 66.66%, ${list[2]} 66.66% 100%)`;
+    }
+
+    function syncVariantColorHexValue(idx, joinedHex) {
         if (!variants[idx]) return;
         const targetColor = (variants[idx].color || '').trim();
-        variants[idx].color_hex = hex;
+        variants[idx].color_hex = joinedHex;
         variants.forEach((v) => {
             if ((v.color || '').trim() === targetColor) {
-                v.color_hex = hex;
+                v.color_hex = joinedHex;
             }
         });
         renderVariantsTable();
+    }
+
+    function setVariantColorHexAt(idx, cIdx, hex) {
+        if (!variants[idx]) return;
+        const list = parseColorHexList(variants[idx].color_hex);
+        list[cIdx] = hex;
+        syncVariantColorHexValue(idx, list.join(','));
+    }
+
+    function addVariantColorSlot(idx) {
+        if (!variants[idx]) return;
+        const list = parseColorHexList(variants[idx].color_hex);
+        if (list.length >= 3) return;
+        const defaults = ['#1E293B', '#F8FAFC', '#DC2626'];
+        const next = defaults.find(d => !list.some(x => x.toUpperCase() === d)) || '#64748B';
+        list.push(next);
+        syncVariantColorHexValue(idx, list.join(','));
+    }
+
+    function removeVariantColorSlot(idx, cIdx) {
+        if (!variants[idx]) return;
+        const list = parseColorHexList(variants[idx].color_hex);
+        if (list.length <= 1) return;
+        list.splice(cIdx, 1);
+        syncVariantColorHexValue(idx, list.join(','));
     }
 
     function updateVariantColorName(idx, rawName) {
@@ -1208,21 +1245,37 @@
             let adj        = parseFloat(item.price_adjustment) || 0;
             let finalPrice = item.price; // directly use item absolute price
             totalStock    += parseInt(item.stock) || 0;
+            let hexList    = parseColorHexList(item.color_hex);
+            let hexJoined  = hexList.join(',');
+            let pickersHtml = hexList.map((hx, cIdx) => `
+                <div class="relative inline-flex items-center">
+                    <input type="color" value="${hx}"
+                           onchange="setVariantColorHexAt(${idx}, ${cIdx}, this.value)"
+                           title="Warna ${cIdx + 1}"
+                           class="w-6 h-6 p-0.5 rounded-full border border-gray-300 bg-white cursor-pointer">
+                    ${hexList.length > 1 ? `<button type="button" onclick="removeVariantColorSlot(${idx}, ${cIdx})" title="Hapus warna ini" class="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-red-500 text-white text-[9px] leading-none flex items-center justify-center hover:bg-red-600">&times;</button>` : ''}
+                </div>
+            `).join('');
+            let addBtnHtml = hexList.length < 3
+                ? `<button type="button" onclick="addVariantColorSlot(${idx})" title="Tambah warna (maks. 3)" class="w-6 h-6 rounded-full border border-dashed border-gray-300 text-gray-500 hover:border-orange-400 hover:text-orange-500 text-xs font-bold flex items-center justify-center">+</button>`
+                : '';
 
             let tr = document.createElement('tr');
             tr.className = 'hover:bg-slate-50/50 transition border-b border-gray-100';
             tr.innerHTML = `
-                <!-- Editable: Warna & Color Picker -->
+                <!-- Editable: Warna & Color Picker (1-3 warna) -->
                 <td class="px-4 py-3">
-                    <div class="flex items-center gap-2">
-                        <input type="color" name="variants[${idx}][color_hex]" value="${item.color_hex || '#cccccc'}"
-                               onchange="updateVariantColorHex(${idx}, this.value)"
-                               title="Klik untuk ubah kode warna"
-                               class="w-7 h-7 p-0.5 rounded-full border border-gray-300 bg-white cursor-pointer flex-shrink-0">
+                    <div class="flex flex-col gap-1.5">
+                        <div class="flex items-center gap-1.5">
+                            <input type="hidden" name="variants[${idx}][color_hex]" value="${escapeAttr(hexJoined)}">
+                            <span class="w-5 h-5 rounded-full border border-gray-300 flex-shrink-0 shadow-xs" style="background: ${getSwatchCss(hexJoined)}" title="Pratinjau di web"></span>
+                            ${pickersHtml}
+                            ${addBtnHtml}
+                        </div>
                         <input type="text" name="variants[${idx}][color]" value="${escapeAttr(item.color)}" required
                                onchange="updateVariantColorName(${idx}, this.value)"
                                placeholder="Nama warna"
-                               class="px-2.5 py-1.5 border border-gray-200 rounded-lg w-32 text-xs font-semibold text-gray-800 focus:ring-1 focus:ring-orange-400 focus:outline-none">
+                               class="px-2.5 py-1 border border-gray-200 rounded-lg w-36 text-xs font-semibold text-gray-800 focus:ring-1 focus:ring-orange-400 focus:outline-none">
                     </div>
                 </td>
                 <!-- Read-only: Ukuran -->

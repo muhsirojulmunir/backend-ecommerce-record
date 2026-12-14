@@ -227,7 +227,7 @@ class AdminWebProductController extends Controller
             'courier_providers'         => 'nullable|array',
             'variants'                  => 'nullable|array',
             'variants.*.color'          => 'required|string|max:100',
-            'variants.*.color_hex'      => 'nullable|string|max:7',
+            'variants.*.color_hex'      => 'nullable|string|max:30',
             'variants.*.size'           => 'required|string|max:50',
             'variants.*.stock'          => 'required|integer|min:0',
             'variants.*.price_adjustment' => 'required|numeric',
