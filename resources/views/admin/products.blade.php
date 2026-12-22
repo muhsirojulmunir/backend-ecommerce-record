@@ -225,6 +225,15 @@
 
                                 <td class="px-6 py-4 text-right">
                                     <div class="flex justify-end items-center space-x-2">
+                                        <form action="{{ route('admin.products.duplicate', $product->id) }}" method="POST"
+                                            class="inline"
+                                            onsubmit="return confirm('Salin produk ini beserta semua varian dan fotonya?')">
+                                            @csrf
+                                            <button type="submit" class="text-gray-400 hover:text-blue-600 p-1 transition"
+                                                title="Salin Produk">
+                                                <i class="fa-regular fa-copy"></i>
+                                            </button>
+                                        </form>
                                         <a href="{{ route('admin.products.edit', $product->id) }}"
                                             class="text-gray-400 hover:text-orange-500 p-1 transition" title="Edit">
                                             <i class="fa-solid fa-pen-to-square"></i>

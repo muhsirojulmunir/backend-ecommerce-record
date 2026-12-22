@@ -212,6 +212,57 @@ class AdminWebProductController extends Controller
             : 'Produk dikeluarkan dari Pop-up Trust. Sisa ' . count($ids) . ' produk.');
     }
 
+    public function duplicate($id)
+    {
+        $copy = \Illuminate\Support\Facades\DB::transaction(function () use ($id) {
+            $source = \App\Models\Product::with(['variants', 'images', 'shipping'])->findOrFail($id);
+
+            $copy = $source->replicate();
+            $copy->name = $source->name . ' (Salinan)';
+            $baseSlug = \Illuminate\Support\Str::slug($copy->name) ?: 'produk';
+            $slug = $baseSlug;
+            $counter = 2;
+            while (\App\Models\Product::where('slug', $slug)->exists()) {
+                $slug = $baseSlug . '-' . $counter++;
+            }
+            $copy->slug = $slug;
+            $copy->status = 'inactive';
+            $copy->is_featured = false;
+            $copy->save();
+
+            foreach ($source->variants as $variant) {
+                $vCopy = $variant->replicate();
+                $vCopy->product_id = $copy->id;
+                if ($variant->sku) {
+                    $sku = $variant->sku . '-COPY-' . strtoupper(\Illuminate\Support\Str::random(4));
+                    while (\App\Models\ProductVariant::where('sku', $sku)->exists()) {
+                        $sku = $variant->sku . '-COPY-' . strtoupper(\Illuminate\Support\Str::random(5));
+                    }
+                    $vCopy->sku = $sku;
+                }
+                $vCopy->save();
+            }
+
+            foreach ($source->images as $img) {
+                $imgCopy = $img->replicate();
+                $imgCopy->product_id = $copy->id;
+                $imgCopy->save();
+            }
+
+            if ($source->shipping) {
+                $shipCopy = $source->shipping->replicate();
+                $shipCopy->product_id = $copy->id;
+                $shipCopy->save();
+            }
+
+            return $copy;
+        });
+
+        return redirect()
+            ->route('admin.products.edit', $copy->id)
+            ->with('success', 'Produk berhasil disalin sebagai draf (Nonaktif). Silakan sesuaikan nama/harga lalu aktifkan.');
+    }
+
     public function destroy($id)
     {
         try {
