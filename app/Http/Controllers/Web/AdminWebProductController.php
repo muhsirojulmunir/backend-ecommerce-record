@@ -215,7 +215,7 @@ class AdminWebProductController extends Controller
     public function duplicate($id)
     {
         $copy = \Illuminate\Support\Facades\DB::transaction(function () use ($id) {
-            $source = \App\Models\Product::with(['variants', 'images', 'shipping'])->findOrFail($id);
+            $source = \App\Models\Product::with(['variants', 'images', 'shipping', 'allDiscounts'])->findOrFail($id);
 
             $copy = $source->replicate();
             $copy->name = $source->name . ' (Salinan)';
@@ -226,10 +226,10 @@ class AdminWebProductController extends Controller
                 $slug = $baseSlug . '-' . $counter++;
             }
             $copy->slug = $slug;
-            $copy->status = 'inactive';
             $copy->is_featured = false;
             $copy->save();
 
+            $variantIdMap = [];
             foreach ($source->variants as $variant) {
                 $vCopy = $variant->replicate();
                 $vCopy->product_id = $copy->id;
@@ -241,6 +241,7 @@ class AdminWebProductController extends Controller
                     $vCopy->sku = $sku;
                 }
                 $vCopy->save();
+                $variantIdMap[$variant->id] = $vCopy->id;
             }
 
             foreach ($source->images as $img) {
@@ -255,12 +256,21 @@ class AdminWebProductController extends Controller
                 $shipCopy->save();
             }
 
+            foreach ($source->allDiscounts as $discount) {
+                $dCopy = $discount->replicate();
+                $dCopy->product_id = $copy->id;
+                $dCopy->product_variant_id = $discount->product_variant_id
+                    ? ($variantIdMap[$discount->product_variant_id] ?? null)
+                    : null;
+                $dCopy->save();
+            }
+
             return $copy;
         });
 
         return redirect()
             ->route('admin.products.edit', $copy->id)
-            ->with('success', 'Produk berhasil disalin sebagai draf (Nonaktif). Silakan sesuaikan nama/harga lalu aktifkan.');
+            ->with('success', 'Produk berhasil disalin beserta varian, foto, dan diskonnya. Silakan sesuaikan detail lalu simpan.');
     }
 
     public function destroy($id)
