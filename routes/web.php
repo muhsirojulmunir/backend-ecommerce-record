@@ -117,6 +117,9 @@ Route::prefix('admin')->group(function () {
         // Banners
         Route::prefix('banners')->middleware('can:manage banners')->group(function () {
             Route::get('/', [AdminWebBannerController::class, 'index'])->name('admin.banners');
+            Route::post('/mode', [AdminWebBannerController::class, 'updateHeroMode'])->name('admin.banners.hero-mode');
+            Route::post('/3d', [AdminWebBannerController::class, 'storeHero3d'])->name('admin.banners.3d.store');
+            Route::delete('/3d/{slideId}', [AdminWebBannerController::class, 'destroyHero3d'])->name('admin.banners.3d.destroy');
             Route::post('/', [AdminWebBannerController::class, 'store'])->name('admin.banners.store');
             Route::put('/{banner}', [AdminWebBannerController::class, 'update'])->name('admin.banners.update');
             Route::patch('/{banner}/toggle', [AdminWebBannerController::class, 'toggle'])->name('admin.banners.toggle');

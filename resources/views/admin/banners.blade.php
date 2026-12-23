@@ -81,6 +81,156 @@
         </div>
     @endif
 
+    {{-- ── Sakelar Mode Hero Banner: Slider Biasa vs 3D Stage Sepatu ── --}}
+    @php
+        $mode3d = ($heroBannerMode ?? 'slider') === '3d';
+        $productMap = $products->keyBy('id');
+        $accentLabels = [
+            'red'     => ['label' => 'Merah', 'dot' => '#e11d48'],
+            'blue'    => ['label' => 'Biru',  'dot' => '#3b82f6'],
+            'amber'   => ['label' => 'Emas',  'dot' => '#f59e0b'],
+            'emerald' => ['label' => 'Hijau', 'dot' => '#10b981'],
+            'purple'  => ['label' => 'Ungu',  'dot' => '#a855f7'],
+        ];
+    @endphp
+    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <h3 class="text-sm font-black text-gray-800 flex items-center gap-2">
+                    <i class="fa-solid fa-sliders text-orange-500"></i>
+                    Mode Tampilan Hero Banner Beranda
+                </h3>
+                <p class="text-xs text-gray-500 mt-0.5">
+                    Pilih tampilan bagian atas website: <strong>Slider Banner Biasa</strong> atau <strong>3D Stage Sepatu</strong> yang bisa digeser.
+                </p>
+            </div>
+            <div class="inline-flex rounded-xl bg-gray-100 p-1 gap-1 self-start">
+                <form action="{{ route('admin.banners.hero-mode') }}" method="POST">
+                    @csrf
+                    <input type="hidden" name="mode" value="slider">
+                    <button type="submit"
+                        class="px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 {{ !$mode3d ? 'bg-white text-orange-600 shadow-sm' : 'text-gray-500 hover:text-gray-700' }}">
+                        <i class="fa-solid fa-images"></i>
+                        <span>Slider Banner</span>
+                        @if(!$mode3d)<span class="w-2 h-2 rounded-full bg-emerald-500"></span>@endif
+                    </button>
+                </form>
+                <form action="{{ route('admin.banners.hero-mode') }}" method="POST">
+                    @csrf
+                    <input type="hidden" name="mode" value="3d">
+                    <button type="submit"
+                        class="px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 {{ $mode3d ? 'bg-slate-900 text-white shadow-sm' : 'text-gray-500 hover:text-gray-700' }}">
+                        <i class="fa-solid fa-cube"></i>
+                        <span>3D Stage Sepatu ({{ count($hero3dSlides ?? []) }})</span>
+                        @if($mode3d)<span class="w-2 h-2 rounded-full bg-emerald-400"></span>@endif
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        {{-- Panel Kelola Produk 3D Stage --}}
+        <div class="rounded-xl border {{ $mode3d ? 'border-slate-800 bg-slate-950 text-white' : 'border-gray-200 bg-slate-50 text-gray-800' }} p-4 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                    <p class="text-xs font-extrabold uppercase tracking-wider {{ $mode3d ? 'text-amber-400' : 'text-slate-600' }}">
+                        <i class="fa-solid fa-cube mr-1"></i> Kelola Produk 3D Stage
+                    </p>
+                    <p class="text-[11px] {{ $mode3d ? 'text-slate-300' : 'text-gray-500' }}">
+                        Upload foto sepatu <strong>PNG/WebP transparan tanpa background</strong> (otomatis dikompres ringan saat disimpan). Jika kosong, beranda otomatis fallback ke Slider Banner.
+                    </p>
+                </div>
+            </div>
+
+            {{-- Form Tambah Produk 3D --}}
+            <form action="{{ route('admin.banners.3d.store') }}" method="POST" enctype="multipart/form-data"
+                class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end {{ $mode3d ? 'bg-white/5 border border-white/10' : 'bg-white border border-gray-200' }} p-3.5 rounded-xl">
+                @csrf
+                <div class="md:col-span-4">
+                    <label class="block text-[11px] font-bold mb-1 {{ $mode3d ? 'text-slate-200' : 'text-gray-700' }}">Pilih Produk</label>
+                    <select name="product_id" required
+                        class="w-full rounded-lg border border-gray-300 bg-white text-gray-800 px-3 py-2 text-xs font-semibold focus:ring-2 focus:ring-orange-400 focus:outline-none">
+                        <option value="">-- Pilih Produk Aktif --</option>
+                        @foreach($products as $prod)
+                            <option value="{{ $prod->id }}">{{ $prod->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="md:col-span-3">
+                    <label class="block text-[11px] font-bold mb-1 {{ $mode3d ? 'text-slate-200' : 'text-gray-700' }}">Foto PNG/WebP Transparan</label>
+                    <input type="file" name="image" accept="image/png,image/webp,image/jpeg" required
+                        class="w-full rounded-lg border border-gray-300 bg-white text-gray-800 px-2.5 py-1.5 text-xs">
+                </div>
+                <div class="md:col-span-2">
+                    <label class="block text-[11px] font-bold mb-1 {{ $mode3d ? 'text-slate-200' : 'text-gray-700' }}">Warna Cahaya</label>
+                    <select name="accent"
+                        class="w-full rounded-lg border border-gray-300 bg-white text-gray-800 px-2.5 py-2 text-xs font-semibold">
+                        @foreach($accentLabels as $k => $acc)
+                            <option value="{{ $k }}">{{ $acc['label'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="md:col-span-3 flex gap-2">
+                    <div class="flex-1">
+                        <label class="block text-[11px] font-bold mb-1 {{ $mode3d ? 'text-slate-200' : 'text-gray-700' }}">Subjudul (Opsional)</label>
+                        <input type="text" name="subtitle" maxlength="160" placeholder="Mis. Hemat Rp 110rb khusus Web"
+                            class="w-full rounded-lg border border-gray-300 bg-white text-gray-800 px-2.5 py-2 text-xs">
+                    </div>
+                    <button type="submit"
+                        class="self-end px-4 py-2 rounded-lg bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 text-white text-xs font-bold shadow shrink-0">
+                        + Tambah
+                    </button>
+                </div>
+            </form>
+
+            {{-- Daftar Produk 3D Terpilih --}}
+            @if(!empty($hero3dSlides))
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    @foreach($hero3dSlides as $slide)
+                        @php
+                            $prod = $productMap->get((int) ($slide['product_id'] ?? 0));
+                            $acc  = $accentLabels[$slide['accent'] ?? 'red'] ?? $accentLabels['red'];
+                            $imgUrl = !empty($slide['image']) ? asset('storage/' . ltrim($slide['image'], '/')) : '';
+                        @endphp
+                        <div class="rounded-xl border {{ $mode3d ? 'border-white/15 bg-slate-900' : 'border-gray-200 bg-white' }} overflow-hidden flex flex-col">
+                            <div class="h-32 bg-gradient-to-b from-slate-800 to-slate-950 flex items-center justify-center p-3 relative">
+                                @if($imgUrl)
+                                    <img src="{{ $imgUrl }}" alt="{{ $prod?->name ?? 'Sepatu 3D' }}"
+                                        class="max-h-full max-w-full object-contain drop-shadow-[0_12px_14px_rgba(0,0,0,0.85)]">
+                                @endif
+                                <span class="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/60 text-white px-2 py-0.5 text-[10px] font-bold">
+                                    <span class="w-2 h-2 rounded-full" style="background: {{ $acc['dot'] }}"></span>
+                                    {{ $acc['label'] }}
+                                </span>
+                                <form action="{{ route('admin.banners.3d.destroy', $slide['id']) }}" method="POST"
+                                    onsubmit="return confirm('Hapus item 3D ini?')" class="absolute top-2 right-2">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="w-6 h-6 rounded-full bg-red-600/90 hover:bg-red-700 text-white text-[10px] flex items-center justify-center" title="Hapus">
+                                        <i class="fa-solid fa-trash-can"></i>
+                                    </button>
+                                </form>
+                            </div>
+                            <div class="p-2.5">
+                                <p class="text-xs font-bold line-clamp-1 {{ $mode3d ? 'text-white' : 'text-gray-800' }}">
+                                    {{ $prod?->name ?? 'Produk #' . ($slide['product_id'] ?? '-') }}
+                                </p>
+                                @if(!empty($slide['subtitle']))
+                                    <p class="text-[10px] line-clamp-1 mt-0.5 {{ $mode3d ? 'text-slate-400' : 'text-gray-500' }}">
+                                        {{ $slide['subtitle'] }}
+                                    </p>
+                                @endif
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <p class="text-xs italic {{ $mode3d ? 'text-slate-400' : 'text-gray-400' }}">
+                    Belum ada produk di 3D Stage. Tambahkan minimal 1 produk di atas untuk mengaktifkan tampilan 3D.
+                </p>
+            @endif
+        </div>
+    </div>
+
     {{-- ── 3 Slot Hero Slider ── --}}
     <div class="grid grid-cols-1 gap-5">
         @for ($slot = 1; $slot <= 3; $slot++)

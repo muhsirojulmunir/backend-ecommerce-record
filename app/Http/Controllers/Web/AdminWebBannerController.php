@@ -17,8 +17,13 @@ class AdminWebBannerController extends Controller
         $banners = Banner::orderBy('sort_order')->orderByDesc('created_at')->get();
         $categories = \App\Models\Category::where('is_active', true)->orderBy('name')->get();
         $products = \App\Models\Product::where('status', 'active')->orderBy('name')->get(['id', 'name', 'slug']);
+        $heroBannerMode = \App\Models\WebsiteSetting::where('key', 'hero_banner_mode')->value('value') ?: 'slider';
+        $hero3dSlides = json_decode(
+            \App\Models\WebsiteSetting::where('key', 'hero_3d_slides')->value('value') ?: '[]',
+            true
+        ) ?: [];
 
-        return view('admin.banners', compact('banners', 'categories', 'products'));
+        return view('admin.banners', compact('banners', 'categories', 'products', 'heroBannerMode', 'hero3dSlides'));
     }
 
     /**
@@ -168,5 +173,155 @@ class AdminWebBannerController extends Controller
         $banner->delete();
 
         return redirect()->route('admin.banners')->with('success', 'Banner berhasil dihapus!');
+    }
+
+    /**
+     * Ubah mode tampilan Hero Banner di beranda (slider biasa vs 3D Stage Sepatu).
+     */
+    public function updateHeroMode(Request $request)
+    {
+        $validated = $request->validate([
+            'mode' => 'required|in:slider,3d',
+        ]);
+
+        \App\Models\WebsiteSetting::updateOrCreate(
+            ['key' => 'hero_banner_mode'],
+            [
+                'value' => $validated['mode'],
+                'type'  => 'string',
+                'group' => 'appearance',
+                'label' => 'Mode Hero Banner',
+            ]
+        );
+
+        $label = $validated['mode'] === '3d' ? '3D Stage Sepatu' : 'Slider Banner Biasa';
+        return redirect()->route('admin.banners')->with('success', "Mode Hero Banner diubah ke: {$label}.");
+    }
+
+    /**
+     * Tambah item sepatu ke 3D Stage (otomatis kompres PNG ke WebP transparan bila GD mendukung).
+     */
+    public function storeHero3d(Request $request)
+    {
+        $validated = $request->validate([
+            'product_id' => 'required|integer|exists:products,id',
+            'image'      => 'required|image|mimes:png,webp,jpg,jpeg|max:12288',
+            'accent'     => 'nullable|in:red,blue,amber,emerald,purple',
+            'subtitle'   => 'nullable|string|max:160',
+        ]);
+
+        $path = $this->simpanGambar3dRingan($request->file('image'));
+
+        $slides = json_decode(
+            \App\Models\WebsiteSetting::where('key', 'hero_3d_slides')->value('value') ?: '[]',
+            true
+        ) ?: [];
+
+        $slides[] = [
+            'id'         => uniqid('s3d_'),
+            'product_id' => (int) $validated['product_id'],
+            'image'      => $path,
+            'accent'     => $validated['accent'] ?: 'red',
+            'subtitle'   => trim((string) ($validated['subtitle'] ?? '')),
+        ];
+
+        \App\Models\WebsiteSetting::updateOrCreate(
+            ['key' => 'hero_3d_slides'],
+            [
+                'value' => json_encode(array_values($slides)),
+                'type'  => 'json',
+                'group' => 'appearance',
+                'label' => 'Daftar Produk 3D Stage',
+            ]
+        );
+
+        return redirect()->route('admin.banners')->with('success', 'Produk 3D berhasil ditambahkan ke 3D Stage!');
+    }
+
+    /**
+     * Hapus item dari 3D Stage.
+     */
+    public function destroyHero3d(string $slideId)
+    {
+        $slides = json_decode(
+            \App\Models\WebsiteSetting::where('key', 'hero_3d_slides')->value('value') ?: '[]',
+            true
+        ) ?: [];
+
+        $remaining = [];
+        foreach ($slides as $slide) {
+            if (($slide['id'] ?? '') === $slideId) {
+                if (! empty($slide['image'])) {
+                    Storage::disk('public')->delete($slide['image']);
+                }
+                continue;
+            }
+            $remaining[] = $slide;
+        }
+
+        \App\Models\WebsiteSetting::updateOrCreate(
+            ['key' => 'hero_3d_slides'],
+            [
+                'value' => json_encode(array_values($remaining)),
+                'type'  => 'json',
+                'group' => 'appearance',
+                'label' => 'Daftar Produk 3D Stage',
+            ]
+        );
+
+        return redirect()->route('admin.banners')->with('success', 'Item 3D Stage berhasil dihapus.');
+    }
+
+    /**
+     * Kompres gambar upload 3D menjadi WebP transparan max 900px agar ringan di HP.
+     */
+    private function simpanGambar3dRingan(\Illuminate\Http\UploadedFile $file): string
+    {
+        try {
+            if (function_exists('imagewebp') && function_exists('getimagesize')) {
+                $srcPath = $file->getRealPath();
+                $info = @getimagesize($srcPath);
+                if ($info) {
+                    [$w, $h, $type] = $info;
+                    $src = match ($type) {
+                        IMAGETYPE_PNG  => @imagecreatefrompng($srcPath),
+                        IMAGETYPE_WEBP => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($srcPath) : false,
+                        IMAGETYPE_JPEG => @imagecreatefromjpeg($srcPath),
+                        default        => false,
+                    };
+
+                    if ($src) {
+                        $maxSide = 900;
+                        $scale = min(1.0, $maxSide / max(1, $w, $h));
+                        $nw = max(1, (int) round($w * $scale));
+                        $nh = max(1, (int) round($h * $scale));
+
+                        $dst = imagecreatetruecolor($nw, $nh);
+                        imagealphablending($dst, false);
+                        imagesavealpha($dst, true);
+                        $transparent = imagecolorallocatealpha($dst, 0, 0, 0, 127);
+                        imagefilledrectangle($dst, 0, 0, $nw, $nh, $transparent);
+                        imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+
+                        $relPath = 'banners-3d/' . uniqid('shoe3d_') . '.webp';
+                        $fullPath = Storage::disk('public')->path($relPath);
+                        if (! is_dir(dirname($fullPath))) {
+                            mkdir(dirname($fullPath), 0755, true);
+                        }
+                        $ok = @imagewebp($dst, $fullPath, 84);
+                        imagedestroy($src);
+                        imagedestroy($dst);
+
+                        if ($ok && file_exists($fullPath)) {
+                            return $relPath;
+                        }
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            // Fallback ke simpan file asli bila GD gagal
+        }
+
+        return $file->store('banners-3d', 'public');
     }
 }
