@@ -206,9 +206,46 @@
                         </div>
                     </div>
                 </div>
-                <div class="md:col-span-3">
-                    <label class="block text-[11px] font-bold mb-1 text-slate-200">Foto PNG/WebP Transparan</label>
+                <div class="md:col-span-3" x-data="{ compressing: false, sizeNote: '' }">
+                    <label class="block text-[11px] font-bold mb-1 text-slate-200">
+                        Foto PNG/WebP Transparan
+                        <span x-show="compressing" x-cloak class="text-amber-300 font-normal">(mengompres...)</span>
+                        <span x-show="sizeNote && !compressing" x-cloak class="text-emerald-300 font-normal" x-text="sizeNote"></span>
+                    </label>
                     <input type="file" name="image" accept="image/png,image/webp,image/jpeg" required
+                        @change="
+                            const input = $event.target;
+                            const file = input.files && input.files[0];
+                            if (!file || file.size <= 350 * 1024) { sizeNote = file ? `(${Math.round(file.size/1024)} KB)` : ''; return; }
+                            compressing = true;
+                            const img = new Image();
+                            const url = URL.createObjectURL(file);
+                            img.onload = () => {
+                                URL.revokeObjectURL(url);
+                                const maxSide = 900;
+                                const scale = Math.min(1, maxSide / Math.max(img.width, img.height, 1));
+                                const c = document.createElement('canvas');
+                                c.width = Math.max(1, Math.round(img.width * scale));
+                                c.height = Math.max(1, Math.round(img.height * scale));
+                                const ctx = c.getContext('2d');
+                                ctx.clearRect(0, 0, c.width, c.height);
+                                ctx.drawImage(img, 0, 0, c.width, c.height);
+                                c.toBlob((blob) => {
+                                    if (blob && blob.size < file.size) {
+                                        const webpFile = new File([blob], file.name.replace(/\.[^.]+$/, '') + '.webp', { type: 'image/webp' });
+                                        const dt = new DataTransfer();
+                                        dt.items.add(webpFile);
+                                        input.files = dt.files;
+                                        sizeNote = `(${Math.round(webpFile.size/1024)} KB WebP)`;
+                                    } else {
+                                        sizeNote = `(${Math.round(file.size/1024)} KB)`;
+                                    }
+                                    compressing = false;
+                                }, 'image/webp', 0.84);
+                            };
+                            img.onerror = () => { URL.revokeObjectURL(url); compressing = false; };
+                            img.src = url;
+                        "
                         class="w-full rounded-lg border border-gray-300 bg-white text-gray-800 px-2.5 py-1.5 text-xs">
                 </div>
                 <div class="md:col-span-2">

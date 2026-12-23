@@ -277,6 +277,11 @@ class AdminWebBannerController extends Controller
      */
     private function simpanGambar3dRingan(\Illuminate\Http\UploadedFile $file): string
     {
+        // Bila browser sudah mengompres ke WebP ringan (<= 500 KB), langsung simpan tanpa membebani RAM GD server
+        if (strtolower((string) $file->getClientOriginalExtension()) === 'webp' && $file->getSize() <= 512 * 1024) {
+            return $file->store('banners-3d', 'public');
+        }
+
         try {
             if (function_exists('imagewebp') && function_exists('getimagesize')) {
                 $srcPath = $file->getRealPath();
